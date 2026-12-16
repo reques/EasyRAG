@@ -169,10 +169,11 @@ class GraphCache:
                     )
                 else:
                     # 老数据兜底：source_file 为 None 时匹配所有该 (kb_id, name) 的键
-                    for sf_key in (None, ""):
-                        indices.extend(
-                            self._entity_relations.get((kb_id, sf_key, entity_name), [])
-                        )
+                    for (owner, _, name), matches in self._entity_relations.items():
+                        if owner == kb_id and name == entity_name:
+                            indices.extend(matches)
+                            if len(indices) >= max_relations:
+                                break
             return [dict(self._relations[i]) for i in indices[:max_relations]]
 
     def get_relations_by_predicate(

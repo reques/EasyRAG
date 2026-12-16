@@ -10,6 +10,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 import hmac
 import json
 import os
+from pathlib import Path
 import subprocess
 import threading
 from typing import Any
@@ -19,7 +20,20 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 
-TOKEN = os.environ.get('SANDBOX_RUNNER_TOKEN', '')
+def load_token() -> str:
+    token = os.environ.get('SANDBOX_RUNNER_TOKEN', '')
+    if token:
+        return token
+    path = os.environ.get('SANDBOX_RUNNER_TOKEN_FILE', '')
+    if path:
+        try:
+            return Path(path).read_text(encoding='utf-8').strip()
+        except OSError:
+            return ''
+    return ''
+
+
+TOKEN = load_token()
 PYTHON_IMAGE = os.environ.get('SANDBOX_PYTHON_IMAGE', 'easyrag/sandbox-python:local')
 FILESYSTEM_IMAGE = os.environ.get('SANDBOX_FILESYSTEM_IMAGE', 'easyrag/mcp-filesystem:local')
 POSTGRES_IMAGE = os.environ.get('SANDBOX_POSTGRES_IMAGE', 'easyrag/mcp-postgres:local')

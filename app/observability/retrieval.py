@@ -66,7 +66,7 @@ def observe_retrieval(name):
                 with observation_scope(name, kind="retriever", input=query, metadata={
                     "knowledgeBaseIds": kwargs.get("knowledge_base_ids"),
                     "topK": kwargs.get("top_k"), "scoreThreshold": kwargs.get("score_threshold"),
-                    "retrievalMode": "enhanced" if name.endswith("enhanced") else "basic",
+                    "retrievalMode": name.rsplit(".", 1)[-1],
                 }) as observation:
                     result = fn(self, query, *args, **kwargs)
                     # Intermediate candidates remain on their retrieval nodes;

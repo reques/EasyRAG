@@ -2,9 +2,8 @@
   <div class="memory-page">
     <header class="memory-header">
       <div>
-        <span class="memory-eyebrow">PERSONAL MEMORY</span>
         <h1>记忆管理</h1>
-        <p>查看和修正 Agent 跨对话使用的个人事实。修改会从下一次对话开始生效。</p>
+        <p>查看和修正跨会话记忆。修改将在下次对话生效。</p>
       </div>
       <button class="memory-button secondary" :disabled="loading" @click="loadFacts">
         <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
@@ -297,15 +296,15 @@ onMounted(loadFacts)
 </script>
 
 <style scoped>
-.memory-page { height: 100%; overflow: auto; padding: 30px 32px 60px; background: #fff; }
+.memory-page { height: 100%; overflow: auto; padding: 30px 32px 60px; background: var(--gray-0); }
 .memory-header { max-width: 980px; margin: 0 auto 24px; display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
 .memory-eyebrow { display: none; }
 .memory-header h1 { font-size: 22px; font-weight: 600; line-height: 1.25; color: var(--gray-1000); margin-bottom: 8px; }
 .memory-header p, .memory-toolbar p { color: var(--gray-600); font-size: 13px; }
 .memory-button { border-radius: var(--radius-md); padding: 7px 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--gray-150); font-size: 13px; }
-.memory-button.secondary, .memory-button.ghost { color: var(--gray-700); background: #fff; }
-.memory-button.primary { color: #fff; background: var(--main-700); border-color: var(--main-700); }
-.memory-button.danger-fill { color: #fff; background: var(--gray-900); border-color: var(--gray-900); }
+.memory-button.secondary, .memory-button.ghost { color: var(--gray-700); background: var(--gray-0); }
+.memory-button.primary { color: var(--gray-0); background: var(--main-700); border-color: var(--main-700); }
+.memory-button.danger-fill { color: var(--gray-0); background: var(--gray-900); border-color: var(--gray-900); }
 .memory-button:disabled { opacity: .45; cursor: not-allowed; }
 .memory-overview { max-width: 980px; margin: 0 auto 28px; display: flex; flex-wrap: wrap; gap: 10px; }
 .memory-overview article { background: var(--gray-10); border: 1px solid var(--gray-150); border-radius: 8px; padding: 8px 12px; display: flex; gap: 8px; align-items: center; }
@@ -313,7 +312,7 @@ onMounted(loadFacts)
 .memory-overview article > div { display: flex; align-items: center; gap: 8px; }
 .memory-overview small { color: var(--gray-600); font-size: 12px; }
 .memory-overview strong { font-size: 14px; font-weight: 600; line-height: 1.1; }
-.memory-section { max-width: 980px; margin: 20px auto 0; background: #fff; border: 1px solid var(--gray-150); border-radius: var(--radius-lg); overflow: hidden; }
+.memory-section { max-width: 980px; margin: 20px auto 0; background: var(--gray-0); border: 1px solid var(--gray-150); border-radius: var(--radius-lg); overflow: hidden; }
 .episode-section { margin-top: 18px; }
 .memory-toolbar { padding: 18px 20px; border-bottom: 1px solid var(--gray-100); display: flex; justify-content: space-between; gap: 20px; align-items: center; }
 .memory-toolbar h2 { font-size: 16px; margin-bottom: 2px; }
@@ -347,12 +346,12 @@ onMounted(loadFacts)
 .episode-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
 .episode-heading strong { color: var(--gray-900); font-size: 14px; }
 .outcome { padding: 2px 7px; border-radius: 999px; font-size: 10px; background: var(--gray-100); color: var(--gray-600); }
-.outcome.success { background: #ecfdf3; color: #067647; }
-.outcome.partial { background: #fffaeb; color: #b54708; }
-.outcome.failed { background: #fef3f2; color: #b42318; }
+.outcome.success { background: var(--green-tile); color: var(--green); }
+.outcome.partial { background: var(--orange-tile); color: var(--orange); }
+.outcome.failed { background: var(--color-error-50); color: var(--color-error-500); }
 .episode-goal, .episode-detail { display: block; margin-top: 6px; color: var(--gray-600); line-height: 1.5; }
 .memory-modal-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.22); display: grid; place-items: center; padding: 20px; }
-.memory-modal { width: min(430px, 92vw); background: #fff; border-radius: 12px; padding: 22px; box-shadow: var(--shadow-deep); }
+.memory-modal { width: min(430px, 92vw); background: var(--gray-0); border-radius: 12px; padding: 22px; box-shadow: var(--shadow-deep); }
 .memory-modal h3 { font-size: 17px; margin-bottom: 10px; }
 .memory-modal p { background: var(--gray-50); border-radius: 7px; padding: 10px; color: var(--gray-800); font-size: 13px; }
 .memory-modal small { display: block; color: var(--gray-500); margin: 9px 0 18px; }

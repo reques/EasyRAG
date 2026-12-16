@@ -321,6 +321,7 @@ async def _migrate_conversation_workspaces(conn) -> None:
 
 async def init_db() -> None:
     """创建所有表（开发/测试用；生产应使用 Alembic 迁移）。"""
+    from backend.storage.postgres.models_settings import Setting, ApiKey  # noqa: F401
     from backend.storage.postgres.models_user import User, Department  # noqa: F401
     from backend.storage.postgres.models_conversation import Conversation, Message  # noqa: F401
     from backend.storage.postgres.models_knowledge import KnowledgeBase, KnowledgeFile  # noqa: F401

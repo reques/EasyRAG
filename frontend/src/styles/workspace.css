@@ -1,0 +1,147 @@
+/* Page grid shared by the catalog, tools, memory, agent and analytics views. */
+.layout .main-content :is(.memory-page, .mcp-page, .agents-content, .ob-content) { padding: 32px var(--gutter) 60px; }
+.layout .main-content :is(.kbw-page-header, .kbw-catalog-section) {
+  max-width: calc(var(--page-width) + var(--gutter) * 2);
+  padding-inline: var(--gutter);
+}
+.layout .main-content .kbw-overview-grid { width: calc(100% - 2 * var(--gutter)); max-width: var(--page-width); margin-inline: auto; }
+.layout .main-content :is(.mcp-header, .mcp-overview, .mcp-banner, .mcp-section, .mcp-readonly-notice, .memory-header, .memory-overview, .memory-section) {
+  max-width: var(--page-width);
+}
+.layout .main-content .agents-content > * { max-width: var(--page-width); margin-inline: auto; }
+.layout .main-content :is(.memory-header, .mcp-header, .kbw-page-header, .ob-page-heading) h1 {
+  font: var(--font-display-weight) 25px/1.35 var(--font-display);
+  letter-spacing: -.03em;
+  margin: 0 0 6px;
+}
+.layout .main-content :is(.memory-header, .mcp-header, .kbw-page-header, .ob-page-heading) p {
+  font-size: 13px;
+  color: var(--gray-600);
+  margin: 0;
+}
+.layout .main-content :is(.memory-toolbar, .mcp-toolbar, .kbw-section-heading, .agents-section) h2 {
+  color: var(--gray-950);
+  font-size: 16px;
+  font-weight: 600;
+}
+.layout .main-content :is(.kbw-section-heading, .agents-section) h2 + p { color: var(--gray-500); }
+.layout .main-content :is(.kbw-overview-grid, .mcp-overview, .memory-overview) {
+  display: flex;
+  gap: 10px 20px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--gray-150);
+}
+.layout .main-content :is(.kbw-overview-grid, .mcp-overview, .memory-overview) article {
+  flex: none;
+  padding: 0;
+  min-height: 24px;
+  border: none;
+  background: transparent;
+  gap: 7px;
+}
+.layout .main-content :is(.kbw-overview-grid, .mcp-overview, .memory-overview) article strong { font-variant-numeric: tabular-nums; color: var(--foreground); }
+.layout .main-content :is(.kbw-overview-grid, .memory-overview, .mcp-overview) article :is(.kbw-overview-icon, .mcp-metric-icon, .memory-metric-icon) {
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  background: var(--blue-tile);
+  color: var(--accent);
+  border-radius: 6px;
+}
+.layout .main-content article:nth-child(2) :is(.kbw-overview-icon, .mcp-metric-icon, .memory-metric-icon) { background: var(--green-tile); color: var(--green); }
+.layout .main-content article:nth-child(3) :is(.kbw-overview-icon, .mcp-metric-icon, .memory-metric-icon) { background: var(--orange-tile); color: var(--orange); }
+.layout .main-content article:nth-child(4) .mcp-metric-icon { background: var(--lilac-tile); color: var(--lilac); }
+.layout .main-content :is(.agents-grid, .provider-grid, .mcp-grid) { gap: 16px; }
+.layout .main-content :is(.managed-agent-card, .provider-card, .mcp-card) {
+  box-shadow: var(--shadow-card);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  min-width: 0;
+}
+.layout .main-content :is(.managed-agent-card, .provider-card, .mcp-card):hover {
+  border-color: var(--gray-300);
+  box-shadow: 0 3px 10px var(--shadow-0);
+}
+.layout .main-content .managed-agent-avatar { background: var(--blue-tile); color: var(--accent); }
+.layout .main-content .managed-agent-avatar.violet { background: var(--lilac-tile); color: var(--lilac); }
+.layout .main-content .managed-agent-avatar.rose { background: var(--orange-tile); color: var(--orange); }
+.layout .main-content .memory-toolbar { background: var(--gray-10); }
+.layout .main-content .memory-card:hover { background: var(--gray-25); }
+.layout .main-content .memory-card-actions:focus-within { opacity: 1; }
+.layout .main-content :is(.memory-search, .mcp-search, .agents-search, .ob-search, .kbw-search-box) {
+  background: var(--gray-0);
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-md);
+  height: 36px;
+  color: var(--gray-500);
+}
+.layout .main-content :is(.memory-search, .mcp-search, .agents-search, .ob-search, .kbw-search-box):focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.layout .main-content :is(.memory-search, .mcp-search, .agents-search, .ob-search, .kbw-search-box) input:focus-visible { outline: 0; }
+.layout .main-content :is(.memory-button, .agents-button, .mcp-button, .ob-button, .kbw-page-header .kbw-primary-button) {
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  min-height: 36px;
+  font-weight: 500;
+  box-shadow: var(--shadow-card);
+}
+.layout .main-content :is(.agents-page-bar, .ob-page-bar) {
+  min-height: 50px;
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--gray-150);
+}
+.layout .main-content :is(.agents-tabs, .ob-tabs) { gap: 6px; }
+.layout .main-content :is(.agents-tabs, .ob-tabs) button {
+  padding: 0 13px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--gray-150);
+  font-size: 13px;
+  background: var(--gray-10);
+  color: var(--gray-600);
+}
+.layout .main-content :is(.agents-tabs, .ob-tabs) button:is(.active, :hover) {
+  color: var(--foreground);
+  background: var(--gray-50);
+  border-color: var(--gray-200);
+}
+.layout .main-content .agents-counts span { border: none; background: transparent; padding: 2px 4px; }
+.layout .main-content .ob-stat { background: var(--gray-10); }
+.layout .main-content .ob-stat > strong { font-weight: 600; font-size: 26px; }
+.layout .main-content .ob-stat > span svg { background: var(--blue-tile); color: var(--accent); width: 26px; height: 26px; padding: 5px; border-radius: 6px; }
+.layout .main-content .ob-stat:nth-child(2) svg { background: var(--green-tile); color: var(--green); }
+.layout .main-content .ob-stat:nth-child(3) svg { background: var(--orange-tile); color: var(--orange); }
+.layout .main-content .ob-stat:nth-child(4) svg { background: var(--lilac-tile); color: var(--lilac); }
+.layout .main-content .ob-button.primary { background: var(--main-color); border-color: var(--main-color); }
+.layout .main-content .ob-button.primary:hover { background: var(--main-600); }
+:is(.kbw-catalog-scroll, .kbw-workspace-section, .memory-page, .agents-content, .ob-content, .mcp-page) > header,
+:is(.agent-dialog, .agent-menu, .modal, .memory-modal, .mcp-dialog, .mcp-catalog, .model-dropdown, .workspace-menu, .ob-page-heading) {
+  animation: appear .18s var(--ease-out);
+}
+@media (max-width: 760px) {
+  .layout .main-content :is(.memory-page, .mcp-page, .agents-content, .ob-content) { padding: 22px var(--gutter) 42px; }
+  .layout .main-content :is(.memory-header, .mcp-header, .kbw-page-header, .ob-page-heading) { gap: 14px; }
+  .layout .main-content :is(.memory-header, .mcp-header, .kbw-page-header, .ob-page-heading) h1 { font-size: 22px; }
+  .layout .main-content :is(.kbw-overview-grid, .mcp-overview, .memory-overview) { gap: 10px 14px; }
+  .layout .main-content .agents-page-bar { gap: 0; padding-bottom: 10px; }
+  .layout .main-content .agents-counts { margin-top: 10px; }
+  .layout .main-content .mcp-header-actions { flex-wrap: wrap; gap: 6px; }
+  .layout .main-content .mcp-header-actions button { padding-inline: 8px; }
+  .layout .main-content .mcp-overview { display: grid; grid-template-columns: 1fr 1fr; }
+  .layout .main-content .ob-tabs { gap: 4px; }
+  .layout .main-content .ob-tabs button { flex: 1; justify-content: center; padding-inline: 6px; font-size: 12px; gap: 4px; }
+  .layout .main-content .ob-page-bar { flex-direction: row; align-items: center; }
+  .layout .main-content .ob-owner { display: none; }
+}
+
+.layout .main-content :is(.memory-search, .mcp-search, .agents-search, .ob-search, .kbw-search-box) input {
+  background: transparent;
+}
+@media (max-width: 380px) {
+  .layout .main-content .ob-tabs button svg { display: none; }
+}

@@ -10,13 +10,13 @@ from app.core.config import get_settings
 from app.tools.registry import ToolDefinition
 from app.tools.sandbox.context import get_sandbox_context
 from app.tools.sandbox.policy import get_policy_engine
-from app.tools.sandbox.runner_client import execute_python
+from app.tools.sandbox.runner_client import execute_python, runner_token
 
 
 def _available() -> bool:
     settings = get_settings()
     return bool(settings.SANDBOX_EXEC_ENABLED and settings.SANDBOX_RUNNER_URL
-                and settings.SANDBOX_RUNNER_TOKEN and get_policy_engine().mode == 'enforce')
+                and runner_token(settings) and get_policy_engine().mode == 'enforce')
 
 
 def run_python(code: str, artifact_ids: str = '') -> str:

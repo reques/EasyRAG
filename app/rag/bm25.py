@@ -170,6 +170,7 @@ class BM25Retriever:
         top_k: int = 5,
         score_threshold: float = 0.0,
         knowledge_base_ids: Optional[Sequence[str]] = None,
+        source: Optional[str] = None,
     ) -> List[dict]:
         """BM25 检索，返回 [{"id":..., "content":..., "metadata":..., "score":...}]。"""
         from app.rag.retriever import normalize_knowledge_base_ids
@@ -194,6 +195,8 @@ class BM25Retriever:
                 metadata = self._docs[doc_idx][2]
                 if str(metadata.get("knowledge_base_id", "")) not in allowed_ids:
                     continue
+                if source and metadata.get("source") != source:
+                    continue
                 dl = max(self._doc_len[doc_idx], 1)
                 numerator = tf * (self.k1 + 1)
                 denominator = tf + self.k1 * (1 - self.b + self.b * dl / self._avgdl)
@@ -211,7 +214,7 @@ class BM25Retriever:
             results.append({
                 "id": doc_id,
                 "content": content,
-                "metadata": metadata,
+                "metadata": dict(metadata),
                 "score": round(score, 4),
                 "retrieval_path": "bm25",
             })

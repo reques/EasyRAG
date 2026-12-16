@@ -2,9 +2,8 @@
   <div class="mcp-page">
     <header class="mcp-header">
       <div>
-        <span class="mcp-eyebrow">MCP SERVICE CONSOLE</span>
         <h1>{{ canManage ? 'MCP 服务管理' : 'MCP 工具服务' }}</h1>
-        <p v-if="canManage">连接外部工具与服务，为智能体扩展更多工作能力。</p>
+        <p v-if="canManage">连接外部服务，管理智能体可调用的工具。</p>
         <p v-else>查看共享 MCP 服务的连接状态与已放行工具，在对话中使用这些能力。</p>
       </div>
       <div class="mcp-header-actions">
@@ -540,7 +539,7 @@ onBeforeUnmount(() => { notices.value = [] })
   overflow: auto;
   scrollbar-gutter: stable;
   padding: 30px 32px 60px;
-  background: #fff;
+  background: var(--gray-0);
 }
 
 .mcp-header {

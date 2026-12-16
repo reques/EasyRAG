@@ -246,6 +246,7 @@ def create_app() -> FastAPI:
     # =========================================================================
     # 阶段 1 新路由
     # =========================================================================
+    from backend.server.routers.settings_router import router as settings_router
     from backend.server.routers.auth_router import router as auth_router
     from backend.server.routers.chat_router import router as chat_router
     from backend.server.routers.workspace_router import router as workspace_router
@@ -260,6 +261,7 @@ def create_app() -> FastAPI:
     application.include_router(artifact_router, prefix="/api/v1")
 
     application.include_router(auth_router, prefix="/api/v1")
+    application.include_router(settings_router, prefix="/api/v1")
     application.include_router(chat_router, prefix="/api/v1")
     application.include_router(workspace_router, prefix="/api/v1")
     application.include_router(kb_router, prefix="/api/v1")

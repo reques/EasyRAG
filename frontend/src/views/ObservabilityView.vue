@@ -37,13 +37,6 @@
       <template v-else>
         <div class="ob-page-heading">
           <div>
-            <span class="ob-kicker">
-              {{
-                tab === 'workspace' || tab === 'evaluations'
-                  ? 'EVALUATION'
-                  : 'OBSERVABILITY'
-              }}
-            </span>
             <h1>{{ tabs.find((t) => t.id === tab)?.title }}</h1>
             <p>{{ tabs.find((t) => t.id === tab)?.description }}</p>
           </div>
@@ -503,7 +496,7 @@ const tabs = [
     id: 'overview',
     name: '总览',
     icon: LayoutDashboard,
-    title: '看见每一次智能执行',
+    title: '执行概览',
     description: '了解智能体做了什么、消耗多少用量，以及回答是否有帮助。',
   },
   {
@@ -517,7 +510,7 @@ const tabs = [
     id: 'evaluations',
     name: '评测结果',
     icon: FlaskConical,
-    title: '让每次改动都有依据',
+    title: '评测结果',
     description: '查看真实评测结果、比较历史运行，并追踪到逐题实验观测。',
   },
   {

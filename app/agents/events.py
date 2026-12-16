@@ -54,6 +54,17 @@ _event_log: ContextVar[Optional[List[Dict[str, Any]]]] = ContextVar("agent_event
 _trace_root: ContextVar[str] = ContextVar("agent_trace_root", default="")
 _open_events: ContextVar[Optional[Dict[str, str]]] = ContextVar("agent_open_events", default=None)
 _stream_events: ContextVar[Optional[dict]] = ContextVar("agent_stream_events", default=None)
+_tool_call_id: ContextVar[str] = ContextVar("agent_tool_call_id", default="")
+
+
+@contextmanager
+def use_tool_call_id(call_id: str):
+    """Correlate model, registry and retrieval events across worker threads."""
+    token = _tool_call_id.set(call_id)
+    try:
+        yield
+    finally:
+        _tool_call_id.reset(token)
 
 
 def new_trace_id() -> str:
@@ -158,7 +169,7 @@ def _parent_for(event_type: str, stage: str, tool: str, event_id: str) -> str | 
     opened = _open_events.get()
     root = _trace_root.get()
     span = get_trace().span if get_trace() else ""
-    key = f"{span}:tool:{tool}"
+    key = f"{span}:tool:{tool}:{_tool_call_id.get()}"
     span_key = f"{span}:root"
     if event_type == "agent_start":
         _trace_root.set(event_id)
@@ -186,6 +197,8 @@ def emit(kind: str, stage: str, title: str, content: str = "", **extra: Any) -> 
     if trace is None and not sinks and log is None:
         return None
 
+    if _tool_call_id.get() and (kind == "tool" or stage in {"retrieve", "progress"}):
+        extra.setdefault("tool_call_id", _tool_call_id.get())
     artifact_kind = str(extra.get("artifact_kind") or "")
     tool = str(extra.get("tool") or "")
     event_type = _canonical_type(kind, stage, artifact_kind, tool)

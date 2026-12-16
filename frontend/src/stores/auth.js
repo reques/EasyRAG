@@ -12,7 +12,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function login(credentials) {
     const res = await api.post('/auth/login', credentials)
     token.value = res.access_token
-    user.value = { username: res.username, user_id: res.user_id }
+    user.value = { username: res.username, user_id: res.user_id, display_name: res.display_name }
     localStorage.setItem('token', res.access_token)
     localStorage.setItem('user', JSON.stringify(user.value))
   }
@@ -20,7 +20,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function register(data) {
     const res = await api.post('/auth/register', data)
     token.value = res.access_token
-    user.value = { username: res.username, user_id: res.user_id }
+    user.value = { username: res.username, user_id: res.user_id, display_name: res.display_name }
     localStorage.setItem('token', res.access_token)
     localStorage.setItem('user', JSON.stringify(user.value))
   }

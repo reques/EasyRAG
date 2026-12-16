@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import uuid
+import hashlib
+from sqlalchemy import select
+from backend.storage.postgres.models_settings import ApiKey
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -26,6 +29,15 @@ async def get_current_user(
             detail="Authentication required",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if credentials.credentials.startswith("er_"):
+        digest = hashlib.sha256(credentials.credentials.encode()).hexdigest()
+        async with get_session() as session:
+            user = await session.scalar(select(User).join(ApiKey, ApiKey.owner_id == User.id)
+                                        .where(ApiKey.digest == digest, User.is_active.is_(True)))
+            if not user:
+                raise HTTPException(401, "Invalid API key")
+            user.via_api_key = True
+            return user
     try:
         payload = decode_access_token(credentials.credentials)
         user_id = payload.get("sub")

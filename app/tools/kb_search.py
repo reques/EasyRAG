@@ -29,7 +29,13 @@ def _kb_search(query: str, progress_callback: Optional[Callable[..., Any]] = Non
 
     kb_ids = get_authorised_kb_ids()
     if not kb_ids:
-        return "（当前请求未授权任何知识库，无法执行知识库检索；可改用 web_search 检索公开信息）"
+        return "（当前请求未授权任何知识库，无法执行知识库检索）"
+    from app.services.evidence import active_evidence
+    ledger = active_evidence()
+    if ledger is not None:
+        if set(ledger.ids) != set(kb_ids):
+            return "本次检索范围不匹配。"
+        return ledger.search(query)
     if progress_callback:
         progress_callback("知识库检索：查询规划与召回中…", percent=20)
 

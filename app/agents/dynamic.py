@@ -36,8 +36,8 @@ DYNAMIC_SYSTEM_PROMPT = """你是一名智能助手，运行在 EasyRAG 企业�
 回答原则：
 1. 简单、常识、寒暄、写作类问题：直接回答，不要调用任何工具，也不要检索。
 2. 问题涉及已上传知识库/内部资料（规章制度、产品文档、合同、法律条文等）：
-   先用 kb_search 检索，再基于检索内容回答并标注来源。
-3. 问题需要实时或外部信息（新闻、天气、行情、价格、最新事件、知识库没有的内容）：
+   优先使用本轮首检结果；未提供或证据不足时用 kb_search 检索，依照本轮原文回答并标注对应 [K序号]。
+3. 问题需要实时或外部信息（新闻、天气、行情、价格、最新事件）：
    用 web_search 搜索。
 4. 明确的计算、日期时间问题：用 calculator / datetime_tool。
 5. 可以连续调用多个工具：例如先检索知识库，再联网补充；也可以根据上一次工具结果
@@ -53,7 +53,9 @@ DYNAMIC_SYSTEM_PROMPT = """你是一名智能助手，运行在 EasyRAG 企业�
 工作方式（根据问题和工具观察结果逐步决策）：
 - 简单问题直接输出 <answer>最终回答</answer>，不必写进度，也不必调用工具。
 - 需要工具时，先输出 <progress>一句面向用户的行动说明</progress>，随后正常调用工具。
-  说明要紧扣当前问题，指出要查什么、核对什么；只写简短行动摘要，不输出内部推理过程。
+  用日常语言指出要查什么、核对什么。有上一步的结果时，先点明与问题相关的发现或缺口，
+  再说下一步。例如“合同写的是工作日，我会核对这段时间的节假日”。不复述工具名、参数、
+  技术状态或内部推理过程。这同样适用于 _action_summary。
 - 每次工具调用还必须填写 _action_summary 参数，用一句话说明该次行动；
   若模型只支持工具调用参数而无法同时输出正文，就通过此参数提供行动说明。
 - 收到工具结果后，判断是否足够回答。若还需补充，用新的 <progress> 简述已有发现或
@@ -233,6 +235,19 @@ def run_dynamic_agent(
         checkpoint_kind="dynamic",
     )
     history = assembled.history
+    from app.services.evidence import active_evidence
+    ledger = active_evidence()
+    if ledger and ledger.mandatory:
+        _step("retrieve", "正在检索知识库")
+        assembled.messages.append({
+            "role": "system", "id": "context:retrieval", "content": ledger.prompt(),
+        })
+        _step("retrieve_done", f"知识库命中 {len(ledger.sources)} 条")
+    elif assembled.has_checkpoint:
+        assembled.messages.append({
+            "role": "system", "id": "context:retrieval",
+            "content": "本轮无预取证据，之前轮次的引用编号已失效。",
+        })
     messages: List[Any] = to_langchain_messages(assembled.messages)
 
     turn_message_id = checkpoint_turn_message_id(

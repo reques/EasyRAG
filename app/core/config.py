@@ -167,7 +167,10 @@ class Settings(BaseSettings):
     PARENT_CHUNK_SIZE: int = 1500   # parent_child 策略下父块（上下文块）大小
 
     # Document parsing / MinerU
-    # Keep MinerU behind a feature flag until the ingestion pipeline is wired to it.
+    OCR_ENGINE: str = "rapidocr"
+    MINERU_API_URI: str = ""
+    MINERU_API_KEY: str = ""
+    PADDLEX_URI: str = ""
     MINERU_ENABLED: bool = True
     MINERU_API_URL: str = "http://127.0.0.1:18000"
     MINERU_BACKEND: str = "pipeline"
@@ -238,6 +241,7 @@ class Settings(BaseSettings):
     SANDBOX_AUDIT_FILE: str = "./volumes/logs/tool_audit.jsonl"
     SANDBOX_RUNNER_URL: str = ""
     SANDBOX_RUNNER_TOKEN: str = ""
+    SANDBOX_RUNNER_TOKEN_FILE: str = ""
     SANDBOX_EXEC_ENABLED: bool = False
     SANDBOX_REQUIRE_MCP_RUNNER: bool = False
 

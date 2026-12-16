@@ -12,18 +12,25 @@
 
 ## 启用
 
-1. 启动 Docker Desktop 的 Linux Engine。
-2. 在 `.env` 设置一个随机令牌：`SANDBOX_RUNNER_TOKEN=<随机长字符串>`。要开放 Python 工具，再设 `SANDBOX_EXEC_ENABLED=true`。
-3. 构建执行镜像：
+启动 Docker Desktop 的 Linux Engine，在项目根目录执行 `docker compose -f docker-compose.yml up -d`（首次或修改源码后加 `--build`）。常规启动会构建 Python 执行镜像，初始化独立 Docker 卷中的随机令牌并启动 runner；后端默认开放 Python 工具。令牌卷在普通重启及 `docker compose down` 后保留，不要手工删除或泄露。已有的 `SANDBOX_RUNNER_TOKEN` 仍优先使用；显式设置 `SANDBOX_EXEC_ENABLED=false` 可关闭 Python 工具。
+
+统一部署包含本地 Langfuse。显式指定单个 Compose 文件，避免本机旧覆盖文件干扰：
+
+```powershell
+docker compose -f docker-compose.yml up -d --build
+```
+
+Python 沙盒和以下可选 MCP 沙盒分别配置；普通启动不会自动将所有 MCP 服务迁入沙盒：
+
+1. 构建需要的 MCP 执行镜像：
 
    ```powershell
-   docker compose --profile sandbox-images build sandbox-python-image sandbox-mcp-filesystem-image sandbox-mcp-postgres-image sandbox-mcp-12306-image
-   docker compose --profile sandbox up -d --build sandbox-runner backend
+   docker compose --profile sandbox-images build sandbox-mcp-filesystem-image sandbox-mcp-postgres-image sandbox-mcp-12306-image
    ```
 
-4. 如需把已有文件系统 MCP 切到 runner，设置 `MCP_FILESYSTEM_SANDBOX_PROFILE=filesystem` 并重启后端。runner 使用独立的只读 volume；不会自动读取原来的 `./volumes/workspace`。要导入旧文件，可先在 Compose 的 backend 服务中临时挂载 `sandbox-workspace:/app/sandbox-workspace`，再由管理员复制需要的文件；完成后移除临时挂载。不要把整个 `./volumes` 或 Docker socket 交给执行容器。
-5. 如需把 Postgres MCP 切到 runner，先创建只授予所需 schema `SELECT` 权限的独立数据库账号，并在 `.env` 设 `SANDBOX_POSTGRES_READONLY_URL=postgresql://<只读用户>:<密码>@postgres:5432/<数据库>` 和 `MCP_POSTGRES_SANDBOX_PROFILE=postgres`，然后重启 runner 与后端。连接串未配置时 runner 拒绝启动该 MCP 会话。
-6. 如需把 12306 MCP 切到 runner，设 `MCP_12306_SANDBOX_PROFILE=rail12306` 并重启后端。代理镜像随 `--profile sandbox` 构建并启动。固定包版本为 `12306-mcp@0.3.10`，使用 Node 24 的环境代理支持；若上游包将来改用其他域名，应先审核用途，再修改代理白名单并验证。参见 [Node.js 环境代理文档](https://nodejs.org/download/release/latest-v24.x/docs/api/cli.html#node_use_env_proxy1)。
+2. 如需把已有文件系统 MCP 切到 runner，设置 `MCP_FILESYSTEM_SANDBOX_PROFILE=filesystem` 并重启后端。runner 使用独立的只读 volume；不会自动读取原来的 `./volumes/workspace`。要导入旧文件，可先在 Compose 的 backend 服务中临时挂载 `sandbox-workspace:/app/sandbox-workspace`，再由管理员复制需要的文件；完成后移除临时挂载。不要把整个 `./volumes` 或 Docker socket 交给执行容器。
+3. 如需把 Postgres MCP 切到 runner，先创建只授予所需 schema `SELECT` 权限的独立数据库账号，并在 `.env` 设 `SANDBOX_POSTGRES_READONLY_URL=postgresql://<只读用户>:<密码>@postgres:5432/<数据库>` 和 `MCP_POSTGRES_SANDBOX_PROFILE=postgres`，然后重启 runner 与后端。连接串未配置时 runner 拒绝启动该 MCP 会话。
+4. 如需把 12306 MCP 切到 runner，设 `MCP_12306_SANDBOX_PROFILE=rail12306` 并重启后端。代理随常规 Compose 启动。固定包版本为 `12306-mcp@0.3.10`，使用 Node 24 的环境代理支持；若上游包将来改用其他域名，应先审核用途，再修改代理白名单并验证。参见 [Node.js 环境代理文档](https://nodejs.org/download/release/latest-v24.x/docs/api/cli.html#node_use_env_proxy1)。
 
 未启用各 `MCP_*_SANDBOX_PROFILE` 时，现有 MCP 仍按原配置由后端启动。system-health MCP 默认关闭，尚未迁移；它需要细分多个内部服务的访问权限。迁移前不要将它视为已被进程隔离。
 

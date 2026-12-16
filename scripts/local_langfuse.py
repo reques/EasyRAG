@@ -1,10 +1,7 @@
 """Manage the opt-in local stack without printing credentials or rotating them.
 
-python scripts/local_langfuse.py init
-python scripts/local_langfuse.py up
-python scripts/local_langfuse.py connect
-python scripts/local_langfuse.py app build backend frontend
-python scripts/local_langfuse.py app up -d --no-deps backend frontend
+python scripts/local_langfuse.py prepare-unified
+docker compose -f docker-compose.yml up -d --build
 """
 from __future__ import annotations
 
@@ -55,6 +52,43 @@ def init() -> None:
     print(f"Created local credentials at {ENV}; login email: {config['LANGFUSE_INIT_USER_EMAIL']}")
 
 
+def prepare_unified() -> None:
+    """Copy existing Langfuse configuration into distinct Compose variable names.
+
+    Existing values are never rotated or overwritten. Refuse conflicting values
+    so an existing database is not silently started with a different password.
+    """
+    init()
+    source = read_env(ENV)
+    required = [
+        "POSTGRES_PASSWORD", "CLICKHOUSE_PASSWORD", "REDIS_AUTH", "MINIO_ROOT_PASSWORD",
+        "SALT", "ENCRYPTION_KEY", "NEXTAUTH_SECRET", "LANGFUSE_INIT_ORG_ID",
+        "LANGFUSE_INIT_PROJECT_ID", "LANGFUSE_INIT_PROJECT_PUBLIC_KEY",
+        "LANGFUSE_INIT_PROJECT_SECRET_KEY", "LANGFUSE_INIT_USER_EMAIL",
+        "LANGFUSE_INIT_USER_PASSWORD",
+    ]
+    if any(not source.get(key) for key in required):
+        raise RuntimeError("Existing Langfuse configuration is incomplete; restore the original credentials")
+    target = ROOT / ".env"
+    original = target.read_bytes() if target.exists() else b""
+    current = read_env(target) if target.exists() else {}
+    keys = required + ["LANGFUSE_WEB_PORT", "LANGFUSE_BLOB_PORT", "LANGFUSE_IMAGE_REGISTRY"]
+    updates = {f"LF_{key}": source[key] for key in keys if source.get(key)}
+    for key, value in updates.items():
+        if key in current and current[key] != value:
+            raise RuntimeError(f"Conflicting {key} in .env; resolve before migration")
+    pending = {key: value for key, value in updates.items() if key not in current}
+    if pending:
+        newline = b"\r\n" if b"\r\n" in original else b"\n"
+        with target.open("ab") as handle:
+            if original and not original.endswith((b"\n", b"\r")):
+                handle.write(newline)
+            handle.write(newline + b"# Unified Langfuse Compose credentials" + newline)
+            for key, value in pending.items():
+                handle.write(f"{key}={value}".encode() + newline)
+    print("Unified Compose configuration prepared; existing credentials retained.")
+
+
 def connect() -> None:
     from urllib.request import Request, urlopen
 
@@ -103,11 +137,14 @@ def connect() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["init", "up", "status", "stop", "connect", "app"])
+    parser.add_argument("command", choices=["init", "up", "status", "stop", "connect", "app", "prepare-unified"])
     parser.add_argument("args", nargs=argparse.REMAINDER)
     opts = parser.parse_args()
     if opts.command == "init":
         init()
+        return
+    if opts.command == "prepare-unified":
+        prepare_unified()
         return
     if not ENV.exists():
         parser.error("Run init first")
@@ -117,14 +154,12 @@ def main() -> None:
     if opts.command == "app":
         if not opts.args:
             parser.error("app requires a Docker Compose command")
-        command = ["docker", "compose", "-f", str(ROOT / "docker-compose.yml")]
-        local = ROOT / "docker-compose.override.yml"
-        if local.exists():
-            command += ["-f", str(local)]
-        command += ["-f", str(ROOT / "docker-compose.langfuse.yml"), *opts.args]
+        command = ["docker", "compose", "-f", str(ROOT / "docker-compose.yml"), *opts.args]
     else:
-        command = ["docker", "compose", "--env-file", str(ENV), "-f", str(ENV.parent / "compose.yml")]
-        command += {"up": ["up", "-d", "--wait", "--wait-timeout", "300"], "status": ["ps"], "stop": ["stop"]}[opts.command]
+        command = ["docker", "compose", "-f", str(ROOT / "docker-compose.yml")]
+        services = ["langfuse-worker", "langfuse-web", "lf-postgres", "lf-redis", "lf-clickhouse", "lf-minio"]
+        command += {"up": ["up", "-d", "--wait", "--wait-timeout", "300", *services],
+                    "status": ["ps", *services], "stop": ["stop", *services]}[opts.command]
     raise SystemExit(subprocess.call(command, cwd=ROOT))
 
 

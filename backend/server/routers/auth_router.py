@@ -36,6 +36,7 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     username: str
     user_id: str
+    display_name: str | None = None
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -58,6 +59,7 @@ async def register(req: RegisterRequest):
                 access_token=token,
                 username=user.username,
                 user_id=str(user.id),
+                display_name=user.display_name,
             )
         except AuthError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
@@ -74,6 +76,7 @@ async def login(req: LoginRequest):
                 access_token=token,
                 username=user.username,
                 user_id=str(user.id),
+                display_name=user.display_name,
             )
         except AuthError as exc:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc))

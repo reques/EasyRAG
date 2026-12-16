@@ -1,7 +1,7 @@
 <template>
   <div class="chat-view" :class="{ 'has-task-panel': panelOpen && !narrowScreen }">
     <!-- 消息区 -->
-    <div class="chat-main">
+    <div class="chat-main" :class="{ 'is-home': isHome }">
       <div class="session-toolbar">
         <label class="session-agent-picker"><Bot :size="15" /><select v-model="selectedAgentId" aria-label="选择智能体" :disabled="sending || historyLoading" @change="changeAgent"><option value="">自动选择智能体</option><optgroup label="主智能体"><option v-for="agent in agentOptions.filter(a => a.kind === 'main')" :key="agent.id" :value="agent.id" :disabled="!agent.enabled">{{ agent.name }}{{ agent.enabled ? '' : '（已停用）' }}</option></optgroup><optgroup label="试用子智能体"><option v-for="agent in agentOptions.filter(a => a.kind === 'subagent')" :key="agent.id" :value="agent.id" :disabled="!agent.enabled">{{ agent.name }}{{ agent.enabled ? '' : '（已停用）' }}</option></optgroup><option v-if="selectedAgentId && !selectedAgent" :value="selectedAgentId" disabled>智能体已移除</option></select><router-link to="/agents" title="管理智能体" aria-label="管理智能体"><Settings2 :size="14" /></router-link></label>
         <span v-if="agentLoadError" class="session-agent-error" role="alert">{{ agentLoadError }}</span>
@@ -10,24 +10,15 @@
           <ListChecks :size="16" /> <span>状态</span>
           <span v-if="sending" class="session-running-dot" aria-label="正在运行"></span>
         </button>
+        <ThemeSwitch v-if="isHome" class="home-theme" />
       </div>
     <!-- 消息列表 -->
-    <div class="chat-messages" ref="msgContainer" :class="{ 'is-empty': messages.length === 0 && !sending }">
+    <div class="chat-messages" ref="msgContainer" :class="{ 'is-empty': isHome }">
       <div class="chat-column">
-        <!-- 空状态 -->
-        <div v-if="messages.length === 0 && !sending" class="chat-empty">
-          <div class="chat-empty-mark"><Asterisk :size="26" :stroke-width="1.9" /></div>
-          <span class="chat-empty-eyebrow"><i></i> KNOWLEDGE ASSISTANT</span>
-          <h3>从一个好问题开始</h3>
-          <p>连接知识库、联网搜索与多智能体，为你梳理复杂信息。</p>
-          <div class="chat-starter-grid" aria-label="推荐问题">
-            <button v-for="starter in chatStarters" :key="starter.prompt" type="button" @click="useStarter(starter.prompt)">
-              <span><component :is="starter.icon" :size="16" /></span>
-              <strong>{{ starter.title }}</strong>
-              <small>{{ starter.description }}</small>
-              <ArrowUpRight :size="14" />
-            </button>
-          </div>
+        <div v-if="historyLoading && !messages.length" class="chat-loading" role="status"><LoaderCircle class="spin" :size="18" /> 正在加载会话…</div>
+        <div v-else-if="isHome" class="home-intro">
+          <span class="home-symbol"><Layers3 :size="24" /></span>
+          <h1>今天想了解什么？</h1>
         </div>
 
         <template v-for="(msg, i) in messages" :key="msg.uid">
@@ -73,6 +64,8 @@
             <AgentTrace
               v-if="msg.meta?.traceId || (msg.traceEvents && msg.traceEvents.length) || (canObserve && msg.meta?.streamId)"
               :events="msg.traceEvents"
+              :sources="msg.sources"
+              :elapsed="msg.stepsLoading ? Math.max(0, (statusNow - runStartedAt) / 1000) : msg.meta?.elapsed"
               :running="msg.stepsLoading"
               :error="msg.error || ''"
               :stopped="!!msg.stopped"
@@ -112,32 +105,17 @@
             <div v-if="msg.role === 'user' && msg.image" class="message-image">
               <img :src="msg.image" alt="用户上传图片" />
             </div>
-            <!-- 知识库 / 检索引用块 -->
-            <div v-if="msg.sources && msg.sources.length" class="message-sources">
-              <div class="sources-title">
-                <BookOpen :size="13" /> 参考来源
-              </div>
-              <ol class="sources-list">
-                <li v-for="(s, si) in msg.sources" :key="si">
-                  <span v-if="s.type === 'kb'" class="source-tag kb">知识库</span>
-                  <span v-else-if="s.type === 'knowledge_graph'" class="source-tag kg">图谱</span>
-                  <span v-else-if="s.url" class="source-tag web">网页</span>
-                  <a v-if="s.url" :href="s.url" target="_blank" rel="noopener noreferrer">{{ s.title || s.url }}</a>
-                  <!-- 知识库引用: 有 file_id 时可点击跳转到文档详情 -->
-                  <a
-                    v-else-if="(s.type === 'kb' || s.type === 'knowledge_graph') && s.file_id"
-                    class="source-link"
-                    @click.prevent="goToSource(s)"
-                    href="#"
-                  >{{ s.title }}</a>
-                  <span v-else>{{ s.title }}</span>
-                </li>
-              </ol>
-            </div>
-            <!-- 回复末尾的模式/模型/意图标签行按用户要求移除（2026-09-02）；
-                 msg.meta 数据仍在收集与持久化，仅不再展示。 -->
           </div>
           <div v-if="msg.content" class="message-actions">
+            <button
+              v-if="msg.role === 'assistant' && msg.sources?.length"
+              class="message-copy-btn source-jump" type="button"
+              aria-controls="session-status-panel"
+              :aria-label="`查看本条回答的 ${msg.sources.length} 条参考来源`"
+              title="在状态栏查看来源" @click="showAnswerSources(msg.uid)"
+            >
+              <BookOpen :size="13" /> {{ msg.sources.length }}
+            </button>
             <MessageFeedback v-if="msg.role === 'assistant' && msg.messageId && !msg.streaming" :message-id="msg.messageId" />
             <button
               type="button"
@@ -171,8 +149,8 @@
       </div>
     </div>
 
-    <!-- 输入区：空状态时垂直居中，有消息后固定底部 -->
-    <div class="chat-input" :class="{ 'chat-input--center': messages.length === 0 && !sending }">
+    <!-- 输入区：空状态时位于快捷入口上方，有消息后固定底部 -->
+    <div class="chat-input" :class="{ 'chat-input--center': isHome }">
       <div class="chat-input-inner">
         <div v-if="selectedSkills.length" class="selected-skill-row">
           <span v-for="skill in selectedSkills" :key="skill.id" class="selected-skill-chip">
@@ -208,9 +186,9 @@
         </div>
         <textarea
           v-model="input"
-          @keydown.enter.exact.prevent="send"
+          @keydown.enter="onMessageEnter"
           @paste="onPaste"
-          placeholder="问点什么？"
+          placeholder="提一个问题，或从知识库中查找资料…"
           aria-label="消息内容"
           rows="1"
           ref="inputEl"
@@ -225,6 +203,7 @@
         />
         <div class="chat-input-actions">
           <div class="composer-control-group">
+            <KnowledgeScope v-model="knowledgeScope" :disabled="sending || historyLoading" />
             <button
               type="button"
               class="image-attach-btn"
@@ -377,7 +356,7 @@
               @click="modelMenuOpen = !modelMenuOpen"
             >
               <span class="model-picker-label">
-                {{ modelsLoading ? '加载模型中…' : (selectedModel?.name || '添加自定义模型') }}
+                {{ modelsLoading ? '加载模型中…' : (selectedModel?.name || '配置模型供应商') }}
               </span>
               <ChevronDown :size="13" />
             </button>
@@ -400,8 +379,8 @@
                 <span v-if="!model.available" class="model-unavailable">未配置</span>
                 <CheckCircle2 v-else-if="model.id === selectedModelId" :size="14" />
               </button>
-              <button type="button" class="model-dropdown-add" @click="openCustomModelModal">
-                <Plus :size="14" /> 添加自定义模型
+              <button type="button" class="model-dropdown-add" @click="manageProviders">
+                <Settings2 :size="14" /> 管理模型供应商
               </button>
             </div>
           </div>
@@ -416,6 +395,7 @@
         </div>
       </div>
     </div>
+    <ChatHome v-if="isHome" @start="useStarter" />
     </div><!-- /.chat-main -->
 
     <!-- 多智能体状态工作台：计划与 Agent 分层展示，过程产出默认折叠。 -->
@@ -461,6 +441,11 @@
         <strong class="session-run-state">{{ runStateLabel }}</strong>
         <p class="session-model-name">{{ latestAssistant?.meta?.modelName || selectedModel?.name || '尚未选择模型' }}</p>
       </section>
+      <SessionSources
+        v-if="sourceTurns.length" ref="sourcesEl"
+        v-model="sourceTurnId" :turns="sourceTurns"
+        @preview="sourcePreview = $event"
+      />
       <section class="session-status-card">
         <div class="session-card-heading"><span>最近一次调用 · 上下文</span><strong>{{ contextPct === null ? '—' : contextPct.toFixed(1) + '%' }}</strong></div>
         <div class="session-context-bar"><i :style="{ width: contextInputPct + '%' }"></i></div>
@@ -574,101 +559,6 @@
     </Transition>
 
     <Teleport to="body">
-      <div v-if="customModelModalOpen" class="modal-overlay" @click.self="closeCustomModelModal">
-        <div class="modal model-config-modal">
-          <div class="model-config-header">
-            <div>
-              <h3>添加自定义模型</h3>
-              <p>支持 OpenAI 兼容的本地服务或云端接口，配置会安全保存到后端。</p>
-            </div>
-            <button type="button" class="model-config-close" @click="closeCustomModelModal">×</button>
-          </div>
-
-          <form class="model-config-form" @submit.prevent="saveCustomModel">
-            <div class="model-type-grid">
-              <button
-                type="button"
-                :class="['model-type-card', { active: customModelForm.provider_type === 'local' }]"
-                @click="setCustomModelType('local')"
-              >
-                <HardDrive :size="18" />
-                <span><strong>本地模型</strong><small>Ollama、LM Studio 等</small></span>
-              </button>
-              <button
-                type="button"
-                :class="['model-type-card', { active: customModelForm.provider_type === 'cloud' }]"
-                @click="setCustomModelType('cloud')"
-              >
-                <Cloud :size="18" />
-                <span><strong>云端模型</strong><small>OpenAI 兼容 API</small></span>
-              </button>
-            </div>
-
-            <div class="model-form-grid">
-              <label>
-                <span>显示名称</span>
-                <input v-model="customModelForm.name" type="text" maxlength="80" placeholder="例如：本地 Qwen 32B" required />
-              </label>
-              <label>
-                <span>供应商名称</span>
-                <input v-model="customModelForm.provider_name" type="text" maxlength="80" placeholder="例如：Ollama / OpenRouter" />
-              </label>
-            </div>
-            <label>
-              <span>API Base URL</span>
-              <input v-model="customModelForm.base_url" type="url" maxlength="512" :placeholder="customModelUrlPlaceholder" required />
-              <small class="model-form-hint">填写 OpenAI 兼容接口根地址，通常以 /v1 结尾。</small>
-            </label>
-            <div class="model-form-grid">
-              <label>
-                <span>模型 ID</span>
-                <input v-model="customModelForm.model_name" type="text" maxlength="160" placeholder="例如：qwen3:32b" required />
-              </label>
-              <label>
-                <span>Temperature</span>
-                <input v-model.number="customModelForm.temperature" type="number" min="0" max="2" step="0.1" />
-              </label>
-            </div>
-            <label class="model-key-toggle">
-              <input v-model="customModelForm.requires_api_key" type="checkbox" />
-              <span>此接口需要 API Key</span>
-            </label>
-            <label class="model-key-toggle">
-              <input v-model="customModelForm.supports_vision" type="checkbox" />
-              <span>支持图片输入（多模态）</span>
-            </label>
-            <label v-if="customModelForm.requires_api_key">
-              <span>API Key</span>
-              <input v-model="customModelForm.api_key" type="password" maxlength="8192" autocomplete="new-password" placeholder="仅加密保存到后端" required />
-            </label>
-
-            <div v-if="customModelError" class="model-config-error">{{ customModelError }}</div>
-
-            <div v-if="customModels.length" class="custom-model-list">
-              <div class="custom-model-list-title">已添加</div>
-              <div v-for="model in customModels" :key="model.id" class="custom-model-row">
-                <span class="model-option-copy">
-                  <strong>{{ model.name }}</strong>
-                  <small>{{ model.provider_type === 'local' ? '本地模型' : model.provider }}</small>
-                </span>
-                <button type="button" title="删除模型" @click="deleteCustomModel(model)">
-                  <Trash2 :size="14" />
-                </button>
-              </div>
-            </div>
-
-            <div class="modal-actions">
-              <button type="button" class="btn-secondary" @click="closeCustomModelModal">取消</button>
-              <button type="submit" class="btn-primary-sm" :disabled="savingCustomModel">
-                {{ savingCustomModel ? '保存中…' : '保存并使用' }}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </Teleport>
-
-    <Teleport to="body">
       <div v-if="skillConfigModalOpen" class="modal-overlay" @click.self="closeSkillConfigModal">
         <div class="modal skill-config-modal">
           <div class="skill-config-header">
@@ -759,21 +649,27 @@
         </div>
       </div>
     </Teleport>
+    <KnowledgeFilePreview
+      v-if="sourcePreview"
+      :kb-id="sourcePreview.knowledge_base_id"
+      :file-id="sourcePreview.file_id"
+      :filename="sourcePreview.title"
+      :page="sourcePreview.page_start"
+      @close="sourcePreview = null"
+    />
     <ArtifactPreview v-if="previewArtifact" :artifact="previewArtifact" @close="previewArtifact = null" @download="downloadFile" />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, nextTick, onActivated, onMounted, onUnmounted } from 'vue'
+import { inject, ref, reactive, computed, watch, nextTick, onActivated, onMounted, onUnmounted } from 'vue'
 import { appendWorkArtifact, buildHistoryWorkItems } from '../utils/work-progress.js'
-import { interruptTasks, latestContextUsage, mergeTasks, messageUsage, sessionUsage, shouldAutoOpen, statusArtifacts } from '../utils/session-status.js'
+import { interruptTasks, latestContextUsage, mergeTasks, messageUsage, sessionUsage, shouldAutoOpen, statusArtifacts, sourceHistory } from '../utils/session-status.js'
 import { useRouter, useRoute } from 'vue-router'
 import { useChatStore } from '../stores/chat'
 import { marked } from 'marked'
 import {
-  Asterisk,
   ArrowUp,
-  ArrowUpRight,
   Bot,
   BookOpen,
   CheckCircle2,
@@ -781,13 +677,10 @@ import {
   Square,
   Sparkles,
   ChevronRight,
-  Cloud,
   Copy,
-  HardDrive,
   FileSearch2,
-  Globe2,
-  ListTree,
   ListChecks,
+  Layers3,
   Loader2,
   LoaderCircle,
   Minimize2,
@@ -798,11 +691,13 @@ import {
   Search,
   Settings2,
   ShieldCheck,
-  Trash2,
   WandSparkles,
   X,
 } from 'lucide-vue-next'
 import api from '../api'
+import ThemeSwitch from '../components/ThemeSwitch.vue'
+import ChatHome from '../components/ChatHome.vue'
+import KnowledgeScope from '../components/KnowledgeScope.vue'
 import AgentTrace from '../components/AgentTrace.vue'
 import MessageFeedback from '../components/MessageFeedback.vue'
 const canObserve = ref(false)
@@ -810,6 +705,8 @@ onMounted(async () => {
   try { canObserve.value = !!(await api.get('/chat/observability')).can_view } catch { /* No operator access. */ }
 })
 import WorkProgress from '../components/WorkProgress.vue'
+import SessionSources from '../components/SessionSources.vue'
+import KnowledgeFilePreview from '../components/KnowledgeFilePreview.vue'
 import ArtifactPreview from '../components/ArtifactPreview.vue'
 import { artifactRoute } from '../utils/artifact-preview.js'
 
@@ -855,28 +752,19 @@ function modeLabel(mode) {
 const chatStore = useChatStore()
 const router = useRouter()
 const route = useRoute()
+const knowledgeScope = ref({ mode: 'auto' })
 const messages = ref([])
 
-// 点击知识库引用 → 跳转到知识库页并定位到对应文档详情
-function goToSource(s) {
-  router.push({
-    path: '/knowledge',
-    query: { kb: s.knowledge_base_id, file: s.file_id },
-  })
-}
+const sourcePreview = ref(null)
 
 const input = ref('')
 const sending = ref(false)
 const historyLoading = ref(false)
-const chatStarters = [
-  { icon: FileSearch2, title: '检索资料', description: '从知识库定位依据', prompt: '请帮我从知识库中查找并总结最相关的资料。' },
-  { icon: ListTree, title: '梳理脉络', description: '把复杂内容变清晰', prompt: '请帮我梳理这个主题的关键概念、关系与结论。' },
-  { icon: Globe2, title: '深度研究', description: '结合网络交叉验证', prompt: '请围绕这个主题进行深度研究，并给出有来源的结论。' },
-]
+const isHome = computed(() => !messages.value.length && !sending.value && !historyLoading.value)
 
 function useStarter(prompt) {
   input.value = prompt
-  nextTick(() => inputEl.value?.focus())
+  nextTick(() => { autoResize(); inputEl.value?.focus() })
 }
 // AbortController only detaches this view; cancellation uses the server endpoint.
 let currentAbort = null
@@ -1057,19 +945,9 @@ const modelsLoading = ref(true)
 const modelLoadError = ref('')
 const modelMenuOpen = ref(false)
 const modelPickerEl = ref(null)
-const customModelModalOpen = ref(false)
-const savingCustomModel = ref(false)
-const customModelError = ref('')
-const customModelForm = reactive({
-  provider_type: 'local',
-  name: '',
-  provider_name: 'Ollama',
-  base_url: 'http://localhost:11434/v1',
-  model_name: '',
-  api_key: '',
-  requires_api_key: false,
-  temperature: 0,
-  supports_vision: false,
+const { openProviders, modelChange } = inject('modelSettings')
+watch(modelChange, change => {
+  if (route.path === '/') void loadModels(change.selected)
 })
 const selectedModel = computed(() => (
   modelOptions.value.find(model => model.id === selectedModelId.value) || null
@@ -1127,18 +1005,10 @@ function fmtK(n) {
 function fmtTokens(n) {
   return Number(n || 0).toLocaleString('en-US')
 }
-const customModels = computed(() => (
-  modelOptions.value.filter(model => model.source === 'custom')
-))
-const customModelUrlPlaceholder = computed(() => (
-  customModelForm.provider_type === 'local'
-    ? 'http://localhost:11434/v1'
-    : 'https://api.example.com/v1'
-))
 const modelPickerTitle = computed(() => {
   if (modelLoadError.value) return modelLoadError.value
   if (selectedModel.value) return `${selectedModel.value.provider} · ${selectedModel.value.name}`
-  return '添加自定义模型'
+  return '配置模型供应商'
 })
 
 let modelLoadVersion = 0
@@ -1176,80 +1046,9 @@ function selectModel(model) {
   modelMenuOpen.value = false
 }
 
-function setCustomModelType(type) {
-  customModelForm.provider_type = type
-  customModelForm.api_key = ''
-  if (type === 'local') {
-    customModelForm.provider_name = 'Ollama'
-    customModelForm.base_url = 'http://localhost:11434/v1'
-    customModelForm.requires_api_key = false
-    customModelForm.temperature = 0
-  } else {
-    customModelForm.provider_name = ''
-    customModelForm.base_url = ''
-    customModelForm.requires_api_key = true
-    customModelForm.temperature = 0.7
-  }
-}
-
-function openCustomModelModal() {
+function manageProviders() {
   modelMenuOpen.value = false
-  customModelError.value = ''
-  Object.assign(customModelForm, {
-    provider_type: 'local',
-    name: '',
-    provider_name: 'Ollama',
-    base_url: 'http://localhost:11434/v1',
-    model_name: '',
-    api_key: '',
-    requires_api_key: false,
-    temperature: 0,
-    supports_vision: false,
-  })
-  customModelModalOpen.value = true
-}
-
-function closeCustomModelModal() {
-  if (savingCustomModel.value) return
-  customModelModalOpen.value = false
-  customModelError.value = ''
-}
-
-async function saveCustomModel() {
-  if (savingCustomModel.value) return
-  savingCustomModel.value = true
-  customModelError.value = ''
-  try {
-    const created = await api.post('/chat/models', {
-      provider_type: customModelForm.provider_type,
-      name: customModelForm.name.trim(),
-      provider_name: customModelForm.provider_name.trim(),
-      base_url: customModelForm.base_url.trim(),
-      model_name: customModelForm.model_name.trim(),
-      api_key: customModelForm.api_key.trim(),
-      requires_api_key: customModelForm.requires_api_key,
-      temperature: customModelForm.temperature,
-      supports_vision: customModelForm.supports_vision,
-    })
-    await loadModels(created.id)
-    customModelModalOpen.value = false
-  } catch (error) {
-    customModelError.value = error.response?.data?.detail || error.message || '保存失败'
-  } finally {
-    savingCustomModel.value = false
-  }
-}
-
-async function deleteCustomModel(model) {
-  if (!window.confirm(`确定删除自定义模型“${model.name}”吗？`)) return
-  customModelError.value = ''
-  try {
-    await api.delete(`/chat/models/${model.id}`)
-    if (selectedModelId.value === model.id) selectedModelId.value = ''
-    await loadModels()
-  } catch (error) {
-    customModelError.value = error.response?.data?.detail || error.message || '删除失败'
-  }
+  openProviders()
 }
 
 function closeModelMenuOnOutsideClick(event) {
@@ -1486,6 +1285,18 @@ const panelPinned = ref(!!panelPreference.pinned)
 const dismissedThisRun = ref(false)
 const statusToggleEl = ref(null)
 const statusPanelEl = ref(null)
+const sourcesEl = ref(null)
+const sourceTurns = computed(() => sourceHistory(messages.value))
+const sourceTurnId = ref(null)
+watch(() => sourceTurns.value[0]?.uid, () => { sourceTurnId.value = null })
+
+async function showAnswerSources(uid) {
+  sourceTurnId.value = uid
+  panelOpen.value = true
+  await nextTick()
+  sourcesEl.value?.reveal()
+}
+
 const screenQuery = window.matchMedia('(max-width: 760px)')
 const narrowScreen = ref(screenQuery.matches)
 const updateScreen = () => { narrowScreen.value = screenQuery.matches }
@@ -1518,7 +1329,7 @@ watch([panelOpen, narrowScreen], ([open, narrow]) => {
 function handleStatusPanelKeydown(event) {
   if (event.key === 'Escape') { event.preventDefault(); closeStatusPanel(); return }
   if (!narrowScreen.value || event.key !== 'Tab') return
-  const nodes = [...statusPanelEl.value.querySelectorAll('button, a[href], summary, [tabindex="0"]')].filter(el => el.getClientRects().length)
+  const nodes = [...statusPanelEl.value.querySelectorAll('button, select, a[href], summary, [tabindex="0"]')].filter(el => el.getClientRects().length)
   const first = nodes[0], last = nodes[nodes.length - 1]
   if (event.shiftKey && (document.activeElement === first || document.activeElement === statusPanelEl.value)) { event.preventDefault(); last?.focus() }
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
@@ -1672,7 +1483,7 @@ const lastAssistantHasProgress = computed(() => {
 
 function scrollBottom() {
   nextTick(() => {
-    if (msgContainer.value) {
+    if (msgContainer.value && !sourcePreview.value) {
       msgContainer.value.scrollTop = msgContainer.value.scrollHeight
     }
   })
@@ -1727,9 +1538,15 @@ watch(() => [chatStore.activeConversationId, chatStore.newConversationVersion], 
   sending.value = false
   connectionState.value = ''
   conversationId.value = newId
+  knowledgeScope.value = { mode: 'auto' }
+  if (!newId && typeof route.query.askKb === 'string') {
+    knowledgeScope.value = { mode: 'selected', base_id: route.query.askKb }
+    void router.replace({ name: 'Chat' })
+  }
   historyLoading.value = !!newId
   generatedFiles.value = []
   previewArtifact.value = null
+  sourcePreview.value = null
   artifactError.value = ''
   void loadFiles(newId)
   messages.value = []
@@ -1746,6 +1563,7 @@ watch(() => [chatStore.activeConversationId, chatStore.newConversationVersion], 
       if (load !== conversationLoad) return
       // 历史消息 meta 中持久化了 sources 和 steps，重载时还原引用块 + 思考过程
       const lastUser = (res.messages || []).findLast(m => m.role === 'user')
+      knowledgeScope.value = lastUser?.meta?.knowledge_scope || { mode: 'auto' }
       selectedAgentId.value = lastUser?.meta?.agent_id || ''
       if (lastUser?.meta?.agent_id) deepResearch.value = agentOptions.value.find(a => a.id === lastUser.meta.agent_id)?.mode === 'deepagents'
       messages.value = (res.messages || []).map(m => ({
@@ -1842,6 +1660,14 @@ watch(() => [chatStore.activeConversationId, chatStore.newConversationVersion], 
   }
   nextTick(() => inputEl.value?.focus())
 }, { immediate: true })
+
+function onMessageEnter(event) {
+  if (event.isComposing || event.shiftKey || event.altKey) return
+  const modifier = localStorage.getItem('easyrag.sendKey') === 'modifier'
+  if (modifier !== (event.ctrlKey || event.metaKey)) return
+  event.preventDefault()
+  send()
+}
 
 async function send(options = {}) {
   const attachedStream = options?.attach || null
@@ -1957,6 +1783,7 @@ async function send(options = {}) {
       agent_id: selectedAgentId.value || undefined,
       skill_ids: requestSkills.map(skill => skill.id),
       deep_research: deepResearch.value,
+      knowledge_scope: knowledgeScope.value,
       image: attachedImage.value || undefined,
     }
     await api.streamChat(streamUrl, requestBody, (ev) => {
@@ -2354,17 +2181,19 @@ onUnmounted(() => {
 })
 </script>
 
+<style src="../styles/conversation.css"></style>
 <style scoped>
+@media (hover: none) { .message-actions:has(.source-jump) { opacity: 1; } }
 .session-agent-picker { margin-right: auto; min-width: 0; display: flex; align-items: center; gap: 7px; color: var(--gray-600); font-size: 12px; }
 .session-agent-picker select { max-width: 210px; min-width: 0; border: 0; border-radius: 5px; background: transparent; color: var(--gray-700); padding: 4px 3px; font-size: 12px; }
 .session-agent-picker a { display: inline-flex; padding: 5px; color: var(--gray-400); }
 .session-agent-picker a:hover { color: var(--main-700); }
 .session-agent-error { margin: 0 10px; font-size: 11px; color: var(--color-error-700); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 600px) { .session-agent-picker select { max-width: 145px; } .session-agent-error { display: none; } }
-.download-artifact { display:flex; align-items:center; gap:10px; padding:12px; margin-top:8px; border:1px solid var(--border-color, #e7e5e2); border-radius:12px; background:var(--bg-secondary, #f8f8f7); }
+.download-artifact { display:flex; align-items:center; gap:10px; padding:12px; margin-top:8px; border:1px solid var(--border-color); border-radius:12px; background:var(--bg-secondary); }
 .download-artifact > div { flex:1; min-width:0; }
 .download-artifact strong { display:block; font-size:13px; overflow-wrap:anywhere; }
-.download-artifact small { display:block; margin-top:5px; color:#888; }
-.download-artifact button { flex-shrink:0; border:1px solid #ddd; border-radius:8px; padding:5px 9px; background:transparent; color:inherit; cursor:pointer; }
+.download-artifact small { display:block; margin-top:5px; color:var(--gray-500); }
+.download-artifact button { flex-shrink:0; border:1px solid var(--gray-200); border-radius:8px; padding:5px 9px; background:transparent; color:inherit; cursor:pointer; }
 .download-artifact button:disabled { opacity:.5; cursor:wait; }
 </style>

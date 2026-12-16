@@ -508,7 +508,7 @@ async def _extract_graph_llm(
     total = len(valid)
     if not valid:
         logger.info("[graph] '%s' -> 0 chunks worth extracting", source_name)
-        return {"entities": 0, "relations": 0}
+        return {"entities": 0, "relations": 0, "failed_chunks": 0}
 
     concurrency = max(1, cfg.GRAPH_LLM_CONCURRENCY)
     sem = asyncio.Semaphore(concurrency)
@@ -544,15 +544,28 @@ async def _extract_graph_llm(
     # 库级 + 批内去重（实体 (name, source_file)；关系 (source, type, target, source_file)）
     seen_entities: set = set(existing_entities or ())
     seen_relations: set = set(existing_relations or ())
+    failed_chunks = 0
     for i, text, meta in valid:
-        raw = extracted.get(i) or {}
-        entities = raw.get("entities") or []
-        relations = raw.get("relations") or []
+        raw = extracted.get(i)
+        if not isinstance(raw, dict):
+            failed_chunks += 1
+            continue
+        entities = raw.get("entities")
+        relations = raw.get("relations")
+        malformed = not isinstance(entities, list) or not isinstance(relations, list)
+        entities = entities if isinstance(entities, list) else []
+        relations = relations if isinstance(relations, list) else []
         chunk_ref = f"{source_name}#{meta.get('chunk_index', i)}"
 
         for e in entities[:20]:
+            if not isinstance(e, dict) or not all(
+                isinstance(e.get(field) or "", str) for field in ("name", "type", "description")
+            ):
+                malformed = True
+                continue
             name = (e.get("name") or "").strip()
             if not name:
+                malformed = True
                 continue
             ent_type = (e.get("type") or "concept")[:64]
             if (name, source_name) in seen_entities:
@@ -576,10 +589,16 @@ async def _extract_graph_llm(
             total_entities += 1
 
         for r in relations[:20]:
+            if not isinstance(r, dict) or not all(
+                isinstance(r.get(field) or "", str) for field in ("source", "target", "relation", "description")
+            ):
+                malformed = True
+                continue
             src = (r.get("source") or "").strip()
             tgt = (r.get("target") or "").strip()
             rel = (r.get("relation") or "").strip()
             if not (src and tgt and rel):
+                malformed = True
                 continue
             rel_key = (src, rel, tgt, source_name)
             if rel_key in seen_relations:
@@ -602,12 +621,14 @@ async def _extract_graph_llm(
                 source_file=source_name,
             )
             total_relations += 1
+        if malformed:
+            failed_chunks += 1
 
     logger.info(
         "[graph] '%s' -> %d entities, %d relations (from %d chunks)",
         source_name, total_entities, total_relations, total,
     )
-    return {"entities": total_entities, "relations": total_relations}
+    return {"entities": total_entities, "relations": total_relations, "failed_chunks": failed_chunks}
 
 
 async def query_related(
