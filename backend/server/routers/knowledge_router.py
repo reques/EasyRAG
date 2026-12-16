@@ -90,7 +90,7 @@ class RetrievalTestRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=4096)
     top_k: int = Field(default=5, ge=1, le=100)
     score_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
-    mode: str = Field(default="basic", pattern="^(basic|enhanced)$")
+    mode: str = Field(default="basic", pattern="^(basic|hybrid|enhanced)$")
 
     @field_validator("query")
     @classmethod
@@ -284,17 +284,10 @@ async def test_retrieval(
         return await _test_retrieval_enhanced(req, kb_id, started_at)
 
     try:
-        retriever = await asyncio.to_thread(get_retriever)
+        from app.rag.retrieval_modes import retrieve_docs
         docs = await asyncio.to_thread(
-            retriever.retrieve,
-            req.query,
-            top_k=req.top_k,
-            knowledge_base_ids=[str(kb_id)],
-            # The frontend uses 0 to mean "no filtering". Cosine/IP scores can
-            # be negative, so pass the true lower bound instead of zero.
-            score_threshold=(
-                -1.0 if req.score_threshold == 0 else req.score_threshold
-            ),
+            retrieve_docs, req.query, top_k=req.top_k, knowledge_base_ids=[str(kb_id)],
+            score_threshold=req.score_threshold, mode=req.mode,
         )
     except Exception as exc:
         logger.exception(
@@ -341,6 +334,7 @@ async def test_retrieval(
         top_k=req.top_k,
         score_threshold=req.score_threshold,
         elapsed_ms=elapsed_ms,
+        mode=req.mode,
         total=len(results),
         results=results,
     )
@@ -360,6 +354,7 @@ async def _test_retrieval_enhanced(
             req.query,
             None,  # history
             [str(kb_id)],
+            top_k=req.top_k,
         )
     except Exception as exc:
         logger.exception(
@@ -379,11 +374,15 @@ async def _test_retrieval_enhanced(
     blocks: list[dict] = []
     # 增强检索模式下同样尊重相似度阈值：过滤 block_score 低于阈值的知识块
     threshold = req.score_threshold if req.score_threshold > 0 else 0.0
+    remaining = req.top_k
     for block in result.knowledge_blocks:
+        if not remaining:
+            break
         if threshold > 0 and (block.block_score or 0.0) < threshold:
             continue
         block_docs: list[dict] = []
-        for doc in block.docs:
+        for doc in block.docs[:remaining]:
+            remaining -= 1
             meta = doc.metadata or {}
             distance = doc.graph_distance
             block_docs.append({
@@ -412,7 +411,7 @@ async def _test_retrieval_enhanced(
         top_k=req.top_k,
         score_threshold=req.score_threshold,
         elapsed_ms=max(0, round(result.elapsed_ms)),
-        total=len(result.raw_docs),
+        total=req.top_k - remaining,
         mode="enhanced",
         query_decomposition=decomposition,
         knowledge_blocks=blocks,
@@ -955,7 +954,9 @@ async def upload_to_kb(
         )
 
     try:
-        selected_parser = get_parser_router().select_parser(
+        from backend.services.ocr_settings import configured_router
+        file_router = get_parser_router() if parser == "local" or ext in {".txt", ".md"} else await configured_router()
+        selected_parser = file_router.select_parser(
             file.filename,
             preferred_parser=parser,
         )

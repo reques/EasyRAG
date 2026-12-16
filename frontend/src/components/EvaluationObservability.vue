@@ -59,16 +59,16 @@ const safeUrl = computed(() => {
   gap: 10px;
   margin: 12px 0;
   padding: 10px 12px;
-  border: 1px solid var(--gray-150, #e4e4e4);
+  border: 1px solid var(--gray-150);
   border-radius: 8px;
   font-size: 12px;
 }
 .evaluation-observability a {
-  color: var(--text-primary, #333);
+  color: var(--text-primary);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 .evaluation-observability small {
-  color: var(--text-secondary, #777);
+  color: var(--text-secondary);
 }
 </style>

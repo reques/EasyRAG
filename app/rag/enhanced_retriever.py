@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 import asyncio
+from app.rag.hybrid import identity, excerpt
 import concurrent.futures
 import hashlib
 import threading
@@ -151,7 +152,7 @@ class CandidateDoc:
     sub_questions: List[str] = field(default_factory=list)  # 命中的来源子问题（空=原始 query）
 
     def __hash__(self):
-        return hash(self.content[:200])
+        return hash(self.content)
 
 
 @dataclass
@@ -355,6 +356,9 @@ class EnhancedRetriever:
         self._llm = None
         self._embedder = None
         self._bm25 = None
+        self._index_lock = threading.Lock()
+        self._index_generation = None
+        self._refresh_index = cfg.VECTOR_STORE_TYPE == "milvus"
         self._last_decomp_was_fallback = False  # 查询分解是否走了规则回退（回退结果不缓存）
         # 持久线程池：避免每次检索创建/销毁线程的开销
         self._executor = concurrent.futures.ThreadPoolExecutor(
@@ -411,6 +415,7 @@ class EnhancedRetriever:
         query: str,
         history: Optional[List[Dict[str, str]]] = None,
         knowledge_base_ids: Optional[Sequence[str]] = None,
+        top_k: Optional[int] = None,
     ) -> RetrievalResult:
         """主入口：执行完整的增强检索流程（优化版：投机检索 + 缓存分解）。
 
@@ -434,7 +439,8 @@ class EnhancedRetriever:
         t0 = time.perf_counter()
 
         # ── 第 0 步：BM25（可选，不阻塞主链路）───────────────────────────
-        bm25_available = self._bm25_ready.wait(timeout=0.5) or self.bm25.doc_count > 0
+        self._bm25_ready.wait(timeout=0.5)
+        limit = top_k or self.final_top_k
 
         # ── 第 1 步：查询结构分解（带缓存）──────────────────────────────
         decomposition = self._cached_decompose_query(query, history)
@@ -454,8 +460,8 @@ class EnhancedRetriever:
         # 覆盖范围 = final_top_k + 子问题配额候选：确保所有可能进入最终 Top-K 的
         # 候选（含弱子问题的保底候选）都经过验证，避免未验证的高分伪相关残留
         n_sub = len(decomposition.sub_questions or [])
-        min_per_sub = max(1, self.final_top_k // max(1, n_sub)) if n_sub else 1
-        ans_top_k = min(len(ranked), self.final_top_k + max(1, n_sub) * min_per_sub)
+        min_per_sub = max(1, limit // max(1, n_sub)) if n_sub else 1
+        ans_top_k = min(len(ranked), limit + max(1, n_sub) * min_per_sub)
         ranked = self._apply_answerability(query, decomposition, ranked, top_k=ans_top_k)
 
         # ── 第 3.7 步：逐子问题覆盖检查（缺口子问题针对性补充）────
@@ -467,7 +473,7 @@ class EnhancedRetriever:
         # （min_per_sub × 子问题数 > final_top_k 时，弱子问题证据被截在窗外）
         ranked = self._apply_per_sub_question_quota(
             ranked, decomposition,
-            min_per_sub=min_per_sub, final_top_k=self.final_top_k,
+            min_per_sub=min_per_sub, final_top_k=limit,
         )
 
         # ── 第 4 步：知识块聚类 ────────────────────────────────────────────
@@ -477,16 +483,30 @@ class EnhancedRetriever:
         result = RetrievalResult(
             query_decomposition=decomposition,
             knowledge_blocks=blocks,
-            raw_docs=ranked[: self.final_top_k],
-            sources=self._extract_sources(ranked[: self.final_top_k]),
+            raw_docs=ranked[:limit],
+            sources=self._extract_sources(ranked[:limit]),
         )
 
         # 覆盖门已确定所有子问题有 answerable 证据时，跳过 LLM 缺口补充（省 1-2 次 LLM 调用）
-        if decomposition.is_complex() and not covered_all:
+        if decomposition.sub_questions:
+            supported = {sq for d in result.raw_docs if d.metadata.get("answerability", 0) >= 0.5
+                         for sq in d.sub_questions}
+            covered_all = set(decomposition.sub_questions).issubset(supported)
+        if cfg.ENHANCED_ITERATIVE_GAP_FILLING and decomposition.is_complex() and not covered_all:
             result = self._iterative_gap_fill(
                 query, result, decomposition, allowed_ids
             )
 
+        if len(result.raw_docs) > len(ranked):
+            # Gap results used to be appended after clustering and were invisible
+            # to consumers of knowledge_blocks. Rank them in the same score space.
+            extra = self._fusion_rerank(result.raw_docs[len(ranked):], decomposition)
+            extra = self._apply_answerability(query, decomposition, extra, top_k=len(extra))
+            merged = sorted(ranked + extra, key=lambda doc: doc.score, reverse=True)
+            result.raw_docs = self._apply_per_sub_question_quota(
+                merged, decomposition, min_per_sub=min_per_sub, final_top_k=limit)
+            result.knowledge_blocks = self._cluster_into_blocks(result.raw_docs, decomposition, allowed_ids)
+            result.sources = self._extract_sources(result.raw_docs)
         result.elapsed_ms = (time.perf_counter() - t0) * 1000
         logger.info(
             "[enhanced] query=%r | paths=4 | candidates=%d | blocks=%d | gaps=%d | %.0fms",
@@ -664,7 +684,8 @@ class EnhancedRetriever:
 
         # 构建检索任务：(来源子问题, 路径名, future)；空子问题 = 原始 query 级
         tasks: List[Tuple[str, str, "concurrent.futures.Future"]] = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=8)
+        try:
             tasks.append(("", "entity", executor.submit(copy_context().run,
                 self._retrieve_entity_path, decomposition, knowledge_base_ids
             )))
@@ -690,11 +711,16 @@ class EnhancedRetriever:
                     self._retrieve_bm25_path, expanded, knowledge_base_ids
                 )))
 
-        # with 块退出后所有任务已完成，统一收集结果
+            done, pending = concurrent.futures.wait([future for _, _, future in tasks], timeout=30)
+            if pending:
+                logger.warning("[enhanced] %d paths missed retrieval deadline", len(pending))
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
+
         resolved: List[Tuple[str, str, List[CandidateDoc]]] = []
         for sub_q, path_name, future in tasks:
             try:
-                resolved.append((sub_q, path_name, future.result(timeout=30)))
+                resolved.append((sub_q, path_name, future.result() if future in done else []))
             except Exception as exc:
                 logger.warning("[enhanced] Path %s failed: %s", path_name, exc)
                 resolved.append((sub_q, path_name, []))
@@ -729,8 +755,7 @@ class EnhancedRetriever:
 
     @staticmethod
     def _dedup_key(doc: CandidateDoc) -> str:
-        """生成去重键：内容前200字符的哈希。"""
-        return hashlib.md5(doc.content[:200].encode()).hexdigest()
+        return identity(doc.content, doc.metadata)
 
     # ── Path A: 精准实体路径 ──────────────────────────────────────────────────
 
@@ -978,7 +1003,7 @@ class EnhancedRetriever:
         RAG_SCORE_THRESHOLD > 0 时，相似度低于阈值的 BM25 命中直接剔除。
         """
         try:
-            results = self.bm25.search(
+            results = self.lexical_index().search(
                 query,
                 top_k=self.top_k_per_path,
                 knowledge_base_ids=knowledge_base_ids,
@@ -1211,7 +1236,7 @@ class EnhancedRetriever:
         cand_text_parts = []
         for i, d in enumerate(candidates):
             # 截取内容并清理控制字符
-            content = d.content[:120].replace('\r', ' ').replace('\n', ' ').strip()
+            content = excerpt(d.content, query, 600).replace('\r', ' ').replace('\n', ' ').strip()
             cand_text_parts.append(f"[{i + 1}] {content}")
         cand_text = "\n".join(cand_text_parts)
 
@@ -1294,7 +1319,9 @@ class EnhancedRetriever:
         if not sub_questions:
             return ranked, True
 
-        covered = {sq for d in ranked for sq in d.sub_questions}
+        # During scorer outages keep the retrieval-origin fallback here. The
+        # post-quota check still requires positively graded evidence.
+        covered = {sq for d in ranked if d.metadata.get("answerability", 0.5) >= 0.5 for sq in d.sub_questions}
         uncovered = [sq for sq in sub_questions if sq not in covered]
         if not uncovered:
             return ranked, True
@@ -1339,7 +1366,7 @@ class EnhancedRetriever:
             ranked = ranked + extra
 
         # 补充后重新检查覆盖：所有子问题都有 answerable 证据则无需再 LLM 缺口补充
-        covered_after = {sq for d in ranked for sq in d.sub_questions}
+        covered_after = {sq for d in ranked if d.metadata.get("answerability", 0.5) >= 0.5 for sq in d.sub_questions}
         still_uncovered = [sq for sq in sub_questions if sq not in covered_after]
         return ranked, not still_uncovered
 
@@ -1697,7 +1724,7 @@ class EnhancedRetriever:
                         retrieval_path=f"gap_round_{round_num}",
                     )
                     key = self._dedup_key(doc)
-                    if key not in seen_keys:
+                    if key not in seen_keys and doc.metadata.get("knowledge_base_id") in knowledge_base_ids:
                         seen_keys.add(key)
                         result.raw_docs.append(doc)
                         result.sources.extend(self._extract_sources([doc]))
@@ -1760,6 +1787,27 @@ class EnhancedRetriever:
             knowledge_base_ids=knowledge_base_ids,
         )
 
+    def lexical_index(self):
+        """Publish an immutable snapshot. All workers notice committed vector changes."""
+        if not getattr(self, "_refresh_index", False):
+            return self.bm25
+        from app.rag import chunk_metadata
+        from app.rag.bm25 import BM25Retriever
+        from app.rag.retriever import get_retriever
+        store = get_retriever()
+        if not hasattr(store, "scan_chunks"):
+            return self.bm25
+        with self._index_lock:
+            revision = chunk_metadata.generation()
+            if revision != self._index_generation:
+                index = BM25Retriever()
+                index.index(list(store.scan_chunks()))
+                if revision != chunk_metadata.generation():
+                    raise RuntimeError("Vector index changed during BM25 refresh")
+                self._bm25 = index
+                self._index_generation = revision
+            return self.bm25
+
     def _ensure_bm25_index(self):
         """确保 BM25 索引已从向量库同步（超时保护，失败不抛异常）。"""
         if self.bm25.doc_count > 0:
@@ -1782,62 +1830,10 @@ class EnhancedRetriever:
         try:
             from app.rag.retriever import get_retriever
             retriever = get_retriever()
-            file_infos = retriever.list_documents()
-            if not file_infos:
-                logger.info("[enhanced] BM25: no documents in vector store, skipping")
-                return
-
-            all_chunks: List[dict] = []
-            # 尝试从向量库获取所有 chunk（分页扫描）
-            try:
-                # Milvus 分页扫描
-                if hasattr(retriever, "_col") and retriever._col is not None:
-                    total = retriever._col.num_entities
-                    page_size = 1000
-                    offset = 0
-                    while offset < total:
-                        res = retriever._col.query(
-                            expr="id != ''",
-                            output_fields=[
-                                "content", "source", "knowledge_base_id"
-                            ],
-                            offset=offset,
-                            limit=page_size,
-                        )
-                        for row in res:
-                            all_chunks.append({
-                                "id": row.get("id", ""),
-                                "content": row.get("content", ""),
-                                "metadata": {
-                                    "source": row.get("source", "unknown"),
-                                    "knowledge_base_id": row.get(
-                                        "knowledge_base_id", ""
-                                    ),
-                                },
-                            })
-                        offset += page_size
-                        if len(res) < page_size:
-                            break
-                elif hasattr(retriever, "_texts"):
-                    # Memory retriever
-                    for i, text in enumerate(retriever._texts):
-                        meta = retriever._metas[i] if retriever._metas else {}
-                        all_chunks.append({
-                            "id": str(i),
-                            "content": text,
-                            "metadata": meta,
-                        })
-            except Exception as scan_err:
-                logger.warning("[enhanced] BM25 scan fallback: %s", scan_err)
-
-            if all_chunks:
-                self.bm25.index(all_chunks)
-                logger.info(
-                    "[enhanced] BM25: indexed %d chunks from vector store", len(all_chunks)
-                )
-            else:
-                logger.info("[enhanced] BM25: %d files registered, no chunks scanned", len(file_infos))
-
+            if hasattr(retriever, "scan_chunks"):
+                self.lexical_index()
+            elif hasattr(retriever, "_texts"):
+                self.sync_bm25_from_chunks(list(zip(retriever._texts, retriever._metas)))
         except Exception as exc:
             logger.warning("[enhanced] BM25 sync failed: %s", exc)
 
@@ -1912,10 +1908,12 @@ class EnhancedRetriever:
         for doc in docs:
             src = (doc.metadata.get("source") or "").strip()
             # 跳过内部来源标记
-            if not src or src in seen or src in _INTERNAL_SOURCES:
+            key = (doc.metadata.get("knowledge_base_id"), doc.metadata.get("file_id"), src)
+            if not src or key in seen or src in _INTERNAL_SOURCES:
                 continue
-            seen.add(src)
+            seen.add(key)
             sources.append({
+                "file_id": doc.metadata.get("file_id"),
                 "title": src,
                 "url": doc.metadata.get("url", ""),
                 "type": doc.metadata.get("type", "kb"),
@@ -1938,6 +1936,7 @@ def format_blocks_for_prompt(blocks: List[KnowledgeBlock]) -> str:
     每个块包含实体关系链 + 支撑原文。
     """
     parts = []
+    number = 0
     for i, block in enumerate(blocks):
         block_header = f"## 知识块 {i + 1}: {block.summary}"
         lines = [block_header]
@@ -1962,10 +1961,11 @@ def format_blocks_for_prompt(blocks: List[KnowledgeBlock]) -> str:
         # 支撑原文
         if block.docs:
             lines.append("### 支撑原文:")
-            for j, doc in enumerate(block.docs[:5]):
+            for doc in block.docs[:5]:
+                number += 1
                 src = doc.metadata.get("source", "unknown")
-                lines.append(f"[{j + 1}] (来源: {src}, 评分: {doc.score:.3f})")
-                lines.append(f"    {doc.content[:500]}")
+                lines.append(f"[{number}] (来源: {src}, 评分: {doc.score:.3f})")
+                lines.append(f"    {excerpt(doc.content)}")
 
         parts.append("\n".join(lines))
 
@@ -1983,7 +1983,7 @@ def format_flat_for_prompt(docs: List[CandidateDoc], max_chars: int = 4000) -> s
     total = 0
     for i, doc in enumerate(docs):
         src = doc.metadata.get("source", "unknown")
-        entry = f"[{i + 1}] (来源: {src}) {doc.content[:400]}"
+        entry = f"[{i + 1}] (来源: {src}) {excerpt(doc.content)}"
         parts.append(entry)
         total += len(entry)
         if total > max_chars:
@@ -2008,5 +2008,6 @@ def get_enhanced_retriever() -> EnhancedRetriever:
         _enhanced = EnhancedRetriever(
             top_k_per_path=cfg.ENHANCED_TOP_K_PER_PATH,
             final_top_k=cfg.ENHANCED_FINAL_TOP_K,
+            max_gap_rounds=cfg.ENHANCED_MAX_GAP_ROUNDS,
         )
     return _enhanced

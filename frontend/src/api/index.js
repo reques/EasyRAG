@@ -29,7 +29,7 @@ http.interceptors.response.use(
 )
 
 export default {
-  get: (url, params) => http.get(url, { params }).then((r) => r.data),
+  get: (url, params, signal) => http.get(url, { params, signal }).then((r) => r.data),
   post: (url, data) => http.post(url, data).then((r) => r.data),
   put: (url, data) => http.put(url, data).then((r) => r.data),
   patch: (url, data) => http.patch(url, data).then((r) => r.data),
@@ -40,8 +40,8 @@ export default {
       ...(onUploadProgress ? { onUploadProgress } : {}),
     }).then((r) => r.data),
   // 获取二进制数据（PDF/图片），返回 { data: Blob, contentType: string }
-  getBlob: (url) =>
-    http.get(url, { responseType: 'blob' }).then((r) => ({
+  getBlob: (url, signal) =>
+    http.get(url, { responseType: 'blob', signal }).then((r) => ({
       data: r.data,
       contentType: r.headers['content-type'] || 'application/octet-stream',
     })),

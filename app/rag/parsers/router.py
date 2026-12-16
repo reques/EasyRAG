@@ -18,6 +18,40 @@ from app.rag.parsers.models import ParsedDocument
 logger = get_logger(__name__)
 
 
+def _clean_document_text(document: ParsedDocument) -> ParsedDocument:
+    """Remove NULs before persistence and chunking; keep original file bytes intact."""
+    removed = 0
+
+    def clean(value: str | None) -> str | None:
+        nonlocal removed
+        if value is None:
+            return None
+        removed += value.count('\x00')
+        return value.replace('\x00', '')
+
+    blocks = tuple(replace(
+        block,
+        text=clean(block.text),
+        section_path=tuple(clean(part) for part in block.section_path),
+        captions=tuple(clean(part) for part in block.captions),
+        footnotes=tuple(clean(part) for part in block.footnotes),
+    ) for block in document.blocks)
+    provenance = document.provenance
+    provenance = replace(provenance,
+        parser_version=clean(provenance.parser_version),
+        task_id=clean(provenance.task_id),
+        backend=clean(provenance.backend),
+        parse_method=clean(provenance.parse_method),
+    )
+    markdown = clean(document.markdown)
+    warnings = tuple(clean(warning) for warning in document.warnings)
+    if not removed:
+        return document
+    logger.warning('[parser-router] removed %d NUL characters from parser output', removed)
+    return replace(document, markdown=markdown, blocks=blocks, provenance=provenance,
+                   warnings=(*warnings, '已清除解析结果中的空字符。'))
+
+
 class ParserRouter(DocumentParser):
     """Choose a parser without exposing parser-specific behavior to callers."""
 
@@ -27,10 +61,12 @@ class ParserRouter(DocumentParser):
         self,
         *,
         settings: Settings | None = None,
+        ocr_parser: DocumentParser | None = None,
         local_parser: DocumentParser | None = None,
         mineru_parser: DocumentParser | None = None,
     ) -> None:
         self.settings = settings or get_settings()
+        self.ocr_parser = ocr_parser
         self.local_parser = local_parser or LocalParser()
         self.mineru_parser = mineru_parser or MinerUParser()
         enabled_extensions = set(self.local_parser.supported_extensions)
@@ -72,6 +108,8 @@ class ParserRouter(DocumentParser):
                 )
             return self.local_parser
 
+        if self.ocr_parser and self.ocr_parser.supports(filename):
+            return self.ocr_parser
         if self.settings.MINERU_ENABLED and mineru_supports:
             return self.mineru_parser
         if local_supports:
@@ -95,7 +133,8 @@ class ParserRouter(DocumentParser):
         preference = (preferred_parser or "auto").strip().lower()
         parser = self.select_parser(filename, preferred_parser=preference)
         try:
-            return await parser.parse(raw, filename, content_type=content_type)
+            document = await parser.parse(raw, filename, content_type=content_type)
+            return _clean_document_text(document)
         except TransientDocumentParserError as exc:
             if not self._can_fallback(parser, filename, preference):
                 raise
@@ -115,11 +154,11 @@ class ParserRouter(DocumentParser):
                 "parser_fallback_from": self.mineru_parser.parser_name,
                 "parser_fallback_reason": type(exc).__name__,
             }
-            return replace(
+            return _clean_document_text(replace(
                 document,
                 warnings=(warning, *document.warnings),
                 metadata=metadata,
-            )
+            ))
 
     def _can_fallback(
         self,

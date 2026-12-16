@@ -3,16 +3,30 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
+from pathlib import Path
 
 import httpx
 
 from app.core.config import get_settings
 
 
+def runner_token(settings: Any) -> str:
+    token = settings.SANDBOX_RUNNER_TOKEN
+    if token:
+        return token
+    path = getattr(settings, 'SANDBOX_RUNNER_TOKEN_FILE', '')
+    if path:
+        try:
+            return Path(path).read_text(encoding='utf-8').strip()
+        except OSError:
+            return ''
+    return ''
+
+
 def runner_config() -> tuple[str, dict[str, str]]:
     settings = get_settings()
     url = settings.SANDBOX_RUNNER_URL.rstrip('/')
-    token = settings.SANDBOX_RUNNER_TOKEN
+    token = runner_token(settings)
     if not url or not token:
         raise RuntimeError('Sandbox runner is not configured')
     return url, {'X-Runner-Token': token}

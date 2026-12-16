@@ -59,6 +59,12 @@ def _file_chunk_ids(
     from app.rag.retriever import get_document_chunk_id
 
     try:
+        if callable(getattr(type(retriever), "scan_chunks", None)):
+            return [
+                get_document_chunk_id(knowledge_base_id, row["content"], row["metadata"])
+                for row in retriever.scan_chunks(knowledge_base_id, source)
+                if not row["metadata"].get("file_id") or row["metadata"]["file_id"] == file_id
+            ]
         contents = retriever.list_chunks_by_source(knowledge_base_id, source)
     except (AttributeError, NotImplementedError):
         contents = []
@@ -144,6 +150,7 @@ def run_evaluation(
     score_threshold: Optional[float] = None,
     run_ragas: Optional[bool] = None,
     generate_answers: bool = False,
+    retrieval_mode: str = "basic",
 ) -> Dict[str, Any]:
     """对评估集逐条检索并计算指标（同步，直接调 retriever 单例）。
 
@@ -172,16 +179,9 @@ def run_evaluation(
         with evaluation_case_scope(experiment, case_index, case) as case_link:
             retrieval_error = ""
             try:
-                docs = retriever.retrieve(
-                    case.question,
-                    top_k=k,
-                    knowledge_base_ids=[scoped_kb_id],
-                    score_threshold=(
-                        None
-                        if score_threshold is None
-                        else -1.0 if score_threshold == 0 else score_threshold
-                    ),
-                )
+                from app.rag.retrieval_modes import retrieve_docs
+                docs = retrieve_docs(case.question, top_k=k, knowledge_base_ids=[scoped_kb_id],
+                                     score_threshold=score_threshold, mode=retrieval_mode, store=retriever)
             except Exception as exc:
                 logger.warning(
                     "[eval] retrieve failed for %r: %s",
@@ -328,7 +328,7 @@ def run_evaluation(
         "run_metadata": build_run_metadata(
             k,
             score_threshold=score_threshold,
-            retrieval_mode="basic",
+            retrieval_mode=retrieval_mode,
         ),
         "analysis": build_failure_analysis(details),
         "hit_rate_at_k": hit_rate_at_k,

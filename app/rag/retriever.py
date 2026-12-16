@@ -11,6 +11,8 @@ The active backend is selected by ``Settings.VECTOR_STORE_TYPE``.
 from __future__ import annotations
 
 import hashlib
+import json
+from app.rag import chunk_metadata
 import threading
 import uuid
 from typing import Any, Dict, List, Optional, Sequence
@@ -89,7 +91,8 @@ def _unwrap_parent(docs: DocList) -> DocList:
         if not parent:
             out.append(d)
             continue
-        key = hash(parent)
+        meta = d["metadata"]
+        key = (meta.get("knowledge_base_id"), meta.get("file_id"), meta.get("source"), parent)
         if key in seen:
             continue
         seen.add(key)
@@ -117,6 +120,7 @@ class BaseRetriever:
         top_k: int = 4,
         knowledge_base_ids: Optional[Sequence[str]] = None,
         score_threshold: Optional[float] = None,
+        source: Optional[str] = None,
     ) -> DocList:
         raise NotImplementedError
 
@@ -177,6 +181,7 @@ class MemoryRetriever(BaseRetriever):
         top_k: int = 4,
         knowledge_base_ids: Optional[Sequence[str]] = None,
         score_threshold: Optional[float] = None,
+        source: Optional[str] = None,
     ) -> DocList:
         allowed_ids = set(normalize_knowledge_base_ids(knowledge_base_ids))
         if not self._vecs or not allowed_ids:
@@ -187,6 +192,7 @@ class MemoryRetriever(BaseRetriever):
         allowed_indices = [
             idx for idx, meta in enumerate(self._metas)
             if str(meta.get("knowledge_base_id", "")) in allowed_ids
+            and (source is None or meta.get("source") == source)
         ]
         if not allowed_indices:
             return []
@@ -299,13 +305,7 @@ class MilvusRetriever(BaseRetriever):
             existing = Collection(col_name, timeout=timeout)
             existing_names = {f.name for f in existing.schema.fields}
             if not desired_fields.issubset(existing_names):
-                # schema 不含 knowledge_base_id（旧版 4 字段）→ 重建 collection。
-                # 旧向量无 kb_id 无法回填,由调用方从 PostgreSQL text_content 重建索引。
-                logger.warning(
-                    "[MilvusRetriever] collection '%s' schema outdated (%s), dropping to rebuild with knowledge_base_id",
-                    col_name, sorted(existing_names),
-                )
-                utility.drop_collection(col_name, timeout=timeout)
+                raise VectorStoreError("Incompatible Milvus schema. Migrate into a separate collection first.")
         if not utility.has_collection(col_name, timeout=timeout):
             fields = [
                 FieldSchema(name="id",                dtype=DataType.VARCHAR, max_length=64, is_primary=True),
@@ -349,8 +349,36 @@ class MilvusRetriever(BaseRetriever):
         entities = [ids, texts, sources, kb_ids, normed]
         self._col.insert(entities)
         self._col.flush()
+        enriched = []
+        for text, meta in zip(texts, metas):
+            if meta.get("knowledge_base_id"):
+                meta = {**meta, "chunk_id": get_document_chunk_id(meta["knowledge_base_id"], text, meta)}
+            enriched.append(meta)
+        chunk_metadata.update(ids, enriched)
         logger.info("[MilvusRetriever] inserted %d docs", len(texts))
         return len(texts)
+
+    def scan_chunks(self, kb_id=None, source=None):
+        """Iterate beyond Milvus' search offset limit, retaining the original child."""
+        expr = "id != ''"
+        if kb_id is not None:
+            expr = f"knowledge_base_id == {json.dumps(str(uuid.UUID(str(kb_id))))}"
+        if source is not None:
+            expr += " and source == " + json.dumps(source, ensure_ascii=False)
+        iterator = self._col.query_iterator(
+            expr=expr, output_fields=["id", "content", "source", "knowledge_base_id"],
+            batch_size=500, consistency_level="Strong", timeout=20,
+        )
+        try:
+            while batch := iterator.next():
+                extra = chunk_metadata.load([row["id"] for row in batch])
+                for row in batch:
+                    yield {"id": row["id"], "content": row["content"], "metadata": {
+                        **extra.get(row["id"], {}), "source": row["source"],
+                        "knowledge_base_id": row["knowledge_base_id"],
+                    }}
+        finally:
+            iterator.close()
 
     @observe_retrieval("retrieval.basic")
     def retrieve(
@@ -359,6 +387,7 @@ class MilvusRetriever(BaseRetriever):
         top_k: int = 4,
         knowledge_base_ids: Optional[Sequence[str]] = None,
         score_threshold: Optional[float] = None,
+        source: Optional[str] = None,
     ) -> DocList:
         allowed_ids = normalize_knowledge_base_ids(knowledge_base_ids)
         if not allowed_ids:
@@ -370,6 +399,8 @@ class MilvusRetriever(BaseRetriever):
         scope_expr = "knowledge_base_id in [" + ", ".join(
             f'"{kb_id}"' for kb_id in allowed_ids
         ) + "]"
+        if source is not None:
+            scope_expr += " and source == " + json.dumps(source, ensure_ascii=False)
         results = self._col.search(
             data=[q.tolist()],
             anns_field="vector",
@@ -384,6 +415,7 @@ class MilvusRetriever(BaseRetriever):
             else score_threshold
         )
         docs: DocList = []
+        extra = chunk_metadata.load([hit.id for hit in results[0] if hasattr(hit, "id")])
         for hit in results[0]:
             hit_kb_id = hit.entity.get("knowledge_base_id", "") or ""
             if hit_kb_id not in allowed_ids:
@@ -395,6 +427,7 @@ class MilvusRetriever(BaseRetriever):
             docs.append({
                 "content": hit.entity.get("content", ""),
                 "metadata": {
+                    **extra.get(getattr(hit, "id", None), {}),
                     "source": hit.entity.get("source", ""),
                     "knowledge_base_id": hit_kb_id,
                     "score": score,
@@ -422,6 +455,7 @@ class MilvusRetriever(BaseRetriever):
             return 0
         self._col.delete(expr)
         self._col.flush()
+        chunk_metadata.update([row["id"] for row in res])
         logger.info("[MilvusRetriever] deleted %d docs for source '%s'", count, source)
         return count
 
@@ -437,6 +471,7 @@ class MilvusRetriever(BaseRetriever):
             return 0
         self._col.delete(expr)
         self._col.flush()
+        chunk_metadata.update([row["id"] for row in res])
         logger.info("[MilvusRetriever] deleted %d docs for kb '%s'", count, knowledge_base_id)
         return count
 
@@ -525,6 +560,7 @@ class ChromaRetriever(BaseRetriever):
         top_k: int = 4,
         knowledge_base_ids: Optional[Sequence[str]] = None,
         score_threshold: Optional[float] = None,
+        source: Optional[str] = None,
     ) -> DocList:
         allowed_ids = normalize_knowledge_base_ids(knowledge_base_ids)
         if not allowed_ids:
@@ -536,6 +572,8 @@ class ChromaRetriever(BaseRetriever):
             if len(allowed_ids) == 1
             else {"knowledge_base_id": {"$in": allowed_ids}}
         )
+        if source is not None:
+            where = {"$and": [where, {"source": source}]}
         res = self._col.query(
             query_embeddings=[q_vec],
             n_results=top_k,

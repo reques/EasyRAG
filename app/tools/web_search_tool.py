@@ -109,6 +109,10 @@ def web_search(
     Raises:
         ToolExecutionError: when the API key is missing or the request fails.
     """
+    from app.services.evidence import active_evidence
+    ledger = active_evidence()
+    if ledger and not ledger.web_allowed():
+        return "本轮为内部资料问答，用户未要求联网。请根据已有证据回答或说明缺失。"
     api_key = cfg.TAVILY_API_KEY
     if not api_key:
         raise ToolExecutionError(

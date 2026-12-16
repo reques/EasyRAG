@@ -207,7 +207,7 @@ class BenchmarkMetrics(BaseModel):
 class BenchmarkRetrievalConfig(BaseModel):
     top_k: int = Field(default=5, ge=1, le=20)
     score_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
-    mode: Literal["basic", "enhanced"] = "basic"
+    mode: Literal["basic", "hybrid", "enhanced"] = "basic"
 
 
 class BenchmarkCreateRequest(BaseModel):
@@ -726,11 +726,6 @@ async def run_benchmark_endpoint(
         benchmark_payload = export_benchmark_json(benchmark)
         metrics_config = benchmark_payload["metrics"]
         retrieval_config = benchmark_payload["retrieval_config"]
-        if retrieval_config.get("mode") != "basic":
-            raise HTTPException(
-                status_code=409,
-                detail="Enhanced benchmark execution is not available yet",
-            )
         faithfulness_enabled = bool(
             (metrics_config.get("faithfulness") or {}).get("enabled")
         )
@@ -761,7 +756,7 @@ async def run_benchmark_endpoint(
         snapshot = build_benchmark_snapshot(benchmark, dataset)
 
     with use_evaluation_experiment(cases, benchmark.knowledge_base_id, name=benchmark.name, user_id=current_user.id,
-                                  configuration={"top_k": retrieval_config.get("top_k", 5),
+                                  configuration={"mode": retrieval_config.get("mode", "basic"), "top_k": retrieval_config.get("top_k", 5),
                                   "score_threshold": retrieval_config.get("score_threshold", 0.0),
                                   "generate_answers": faithfulness_enabled,
                                   "dataset_version": snapshot["dataset"]["version"],
@@ -776,6 +771,7 @@ async def run_benchmark_endpoint(
                 + (["faithfulness"] if faithfulness_enabled else [])
             ) or None,
             score_threshold=float(retrieval_config.get("score_threshold", 0.0)),
+            retrieval_mode=retrieval_config.get("mode", "basic"),
             run_ragas=context_enabled or faithfulness_enabled,
             generate_answers=faithfulness_enabled,
         )

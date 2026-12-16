@@ -9,10 +9,12 @@ from __future__ import annotations
 import asyncio
 import uuid
 from typing import Optional
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
 from app.core.logger import get_logger
 from app.rag.parsers import get_parser_router
+from backend.services.ocr_settings import configured_router
 from backend.repositories.knowledge_repository import KnowledgeFileRepository
 from backend.services.knowledge_service import update_file_progress
 from backend.storage.postgres.manager import get_session
@@ -57,7 +59,8 @@ async def run_ingestion(
     """
     try:
         # 阶段 1: 先记录计划使用的解析器，让前端在耗时解析期间可见。
-        parser_router = get_parser_router()
+        parser_router = (get_parser_router() if preferred_parser == "local" or filename.lower().endswith((".txt", ".md"))
+                         else await configured_router())
         selected_parser = parser_router.select_parser(
             filename,
             preferred_parser=preferred_parser,
@@ -66,11 +69,13 @@ async def run_ingestion(
             repo = KnowledgeFileRepository(s)
             f = await repo.get_by_id(file_id)
             if f:
+                f.error_message = None
                 f.parser_name = selected_parser.parser_name
                 if selected_parser.parser_name == "mineru":
                     f.parser_backend = cfg.MINERU_BACKEND
             parser_label = (
-                "MinerU" if selected_parser.parser_name == "mineru" else "本地解析器"
+                {"mineru": "MinerU", "rapidocr": "RapidOCR", "official": "MinerU Official",
+                 "paddlex": "PP-StructureV3"}.get(selected_parser.parser_name, "本地解析器")
             )
             await update_file_progress(
                 s,
@@ -245,12 +250,18 @@ async def run_ingestion(
         logger.info("[ingestion] completed: %s (%d chunks)", filename, n)
 
     except Exception as exc:
-        logger.error("[ingestion] failed: %s — %s", filename, exc)
+        if isinstance(exc, SQLAlchemyError):
+            # Database exception strings can include SQL parameters and document text.
+            logger.error("[ingestion] database failure: %s (%s)", filename, type(exc).__name__)
+            error_message = "数据库处理失败，请检查服务后重试。"
+        else:
+            logger.error("[ingestion] failed: %s — %s", filename, exc)
+            error_message = str(exc).replace('\x00', '')[:500]
         try:
             async with get_session() as s:
                 await update_file_progress(
                     s, file_id, 100, status="failed",
-                    error_message=str(exc)[:500],
+                    error_message=error_message,
                     stage="failed",
                     message="处理失败",
                 )

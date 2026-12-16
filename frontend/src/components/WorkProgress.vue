@@ -724,7 +724,7 @@ function phaseIcon(phase) {
   font-size: 11px;
 }
 .process-side { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; }
-.process-check { color: var(--color-success-600, #3f9d5f); }
+.process-check { color: var(--color-success-600); }
 .process-warn { color: var(--color-warning-900); }
 .process-duration { color: var(--gray-400); font-size: 9.5px; font-variant-numeric: tabular-nums; }
 .process-chevron { color: var(--gray-400); transition: transform .2s ease; }

@@ -74,17 +74,20 @@ cp .env.template .env
 `DEEPSEEK_API_KEY`、`DASHSCOPE_API_KEY`、`MINIMAX_API_KEY` 或
 `ZHIPUAI_API_KEY`。
 
+首次部署运行 `python scripts/local_langfuse.py prepare-unified`，创建或复用
+Langfuse 凭据并写入根目录 `.env`。已有凭据和采集设置不会被覆盖。
+
 ### 2. 一键启动
 
 ```bash
-docker compose up -d          # 仅在首次构建、或改过依赖/前端源码时加 --build
+docker compose -f docker-compose.yml up -d --build  # 首次或源码、依赖变更后
+docker compose -f docker-compose.yml up -d          # 后续启动
 ```
 
-> `--build` 会把**每个**带 `build:` 的服务重建一遍（backend、frontend，以及
-> MinerU）。镜像已存在时请直接 `up -d`，否则每次启动都要白等数分钟。
-> 只重建后端：`docker compose up -d --build backend`。
+> `--build` 会重建当前启用的构建服务，镜像已存在时请直接 `up -d`。
+> 只重建后端：`docker compose -f docker-compose.yml up -d --build backend`。
 
-该命令会统一启动：
+明确指定唯一的 Compose 文件，避免自动加载本机旧版 override。该命令统一启动：
 
 - Vue 前端（Nginx）
 - FastAPI 后端和内嵌文件索引 Worker
@@ -92,22 +95,28 @@ docker compose up -d          # 仅在首次构建、或改过依赖/前端源�
 - Milvus、etcd 和 Milvus 专用 RustFS
 - Neo4j
 - Ollama，并在首次启动时自动拉取 `bge-m3` 嵌入模型
+- Python 执行沙盒：自动准备隔离执行镜像、runner 和持久化内部令牌；默认提供 `run_python` 工具
+- Langfuse Web、worker 和其独立 PostgreSQL、Redis、ClickHouse、对象存储
 
 服务健康后打开 [http://localhost:5173](http://localhost:5173)。后端接口和
 Swagger 分别位于 `http://localhost:8000/api/v1` 和
 [http://localhost:8000/docs](http://localhost:8000/docs)。
 
+沙盒使用 Docker socket 启动受限的一次性容器；Python 默认断网。设置
+`SANDBOX_EXEC_ENABLED=false` 可关闭 Python 工具。MCP 沙盒隔离需要另行配置，
+具体范围和生产部署说明见 [沙盒文档](docs/sandbox-integration.md)。
+
 首次启动需要下载 Docker 镜像、Python 依赖和嵌入模型，耗时较长。查看状态和日志：
 
 ```bash
-docker compose ps
-docker compose logs -f backend frontend
+docker compose -f docker-compose.yml ps
+docker compose -f docker-compose.yml logs -f backend frontend langfuse-web sandbox-runner
 ```
 
 停止服务：
 
 ```bash
-docker compose down
+docker compose -f docker-compose.yml down
 ```
 
 业务数据保存在项目的 `volumes/` 目录和 `easyrag-ollama-data` Docker
@@ -117,7 +126,7 @@ volume 中，普通的 `docker compose down` 不会删除。
 `DOCKER_MINERU_ENABLED=true`，然后执行：
 
 ```bash
-docker compose --profile mineru up -d      # 镜像已构建时；首次再加 --build
+docker compose -f docker-compose.yml --profile mineru up -d  # 首次再加 --build
 ```
 
 > MinerU 镜像约 14GB（内含 pipeline 模型），构建一次后**不要再用 `--build`**

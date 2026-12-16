@@ -1,6 +1,22 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { interruptTasks, latestContextUsage, mergeTasks, sessionUsage, shouldAutoOpen, statusArtifacts } from '../src/utils/session-status.js'
+import { interruptTasks, latestContextUsage, mergeTasks, sessionUsage, shouldAutoOpen, statusArtifacts, sourceHistory } from '../src/utils/session-status.js'
+
+test('sources stay with the correct answer, newest first, independently of citation numbering', () => {
+  const first = [{ citation: 'K1', title: 'A.pdf' }]
+  const second = [{ citation: 'K1', title: 'B.pdf' }]
+  const messages = [
+    { role: 'user', content: 'First' }, { role: 'assistant', uid: 'a', sources: first },
+    { role: 'user', content: 'Second' }, { role: 'compact' },
+    { role: 'assistant', uid: 'b', sources: second },
+    { role: 'user', content: 'Third' }, { role: 'assistant', uid: 'c', sources: [] },
+  ]
+  assert.deepEqual(sourceHistory(messages), [
+    { uid: 'b', round: 2, question: 'Second', sources: second },
+    { uid: 'a', round: 1, question: 'First', sources: first },
+  ])
+  assert.deepEqual(sourceHistory([]), [])
+})
 
 test('context uses the latest single call while conversation usage sums turns', () => {
   const messages = [

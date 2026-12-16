@@ -10,6 +10,7 @@ import json
 import time
 from typing import Any, Dict, List, Literal, Optional, Tuple
 from app.agents.context import ChatContext
+from app.services.evidence import evidence_scope, active_evidence
 from app.core.config import get_settings
 from app.core.logger import get_logger
 
@@ -330,7 +331,9 @@ class AgentService:
                 if not history and self._sessions is not None:
                     history = self._sessions.get_history(context.thread_id)
                 context.history = tuple(history)
-                result = run_dynamic_agent(query, context=context)
+                with evidence_scope(context, query) as ledger:
+                    result = run_dynamic_agent(query, context=context)
+                    ledger.finish(result)
                 emit(
                     "agent", "final_response", "Agent 执行完成",
                     result.get("final_answer", ""),
@@ -380,7 +383,9 @@ class AgentService:
                 input=query, mode="deepagents", model_id=context.model_id,
             )
             try:
-                result = self._run_deep_inner(query, context=context)
+                with evidence_scope(context, query) as ledger:
+                    result = self._run_deep_inner(query, context=context)
+                    ledger.finish(result)
                 emit(
                     "agent", "final_response", "Agent 执行完成",
                     result.get("final_answer", ""),
@@ -495,7 +500,18 @@ class AgentService:
         token_usage = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
         context_usage: dict[str, int] = {}
         usage_message_ids: set[str] = set()
-        if knowledge_base_ids:
+        ledger = active_evidence()
+        if knowledge_base_ids and ledger and context.knowledge_catalog:
+            _step("retrieve", "正在检索授权知识库")
+            messages.insert(_retrieval_insert_at, {
+                "role": "system", "id": "context:retrieval", "content": ledger.prompt(deep=True),
+            })
+            _step("retrieve_done", f"知识库命中 {len(ledger.sources)} 条")
+        elif not knowledge_base_ids and has_checkpoint:
+            messages.insert(_retrieval_insert_at, {
+                "role": "system", "id": "context:retrieval", "content": "本轮未授权知识库检索。",
+            })
+        elif knowledge_base_ids:
             try:
                 from app.rag.enhanced_retriever import (
                     format_blocks_for_prompt,

@@ -111,11 +111,11 @@ function formatTime(value) {
 .progress-journal-list { margin: 0; padding: 12px 14px 13px; list-style: none; }
 .progress-journal-list li { position: relative; min-height: 46px; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 9px; }
 .progress-journal-list li:not(:last-child)::after { content: ''; position: absolute; top: 25px; bottom: 2px; left: 12px; width: 1px; background: var(--gray-150); }
-.progress-journal-marker { position: relative; z-index: 1; width: 25px; height: 25px; display: grid; place-items: center; border: 1px solid var(--main-100); border-radius: 8px; background: #fff; color: var(--main-600); }
+.progress-journal-marker { position: relative; z-index: 1; width: 25px; height: 25px; display: grid; place-items: center; border: 1px solid var(--main-100); border-radius: 8px; background: var(--gray-0); color: var(--main-600); }
 .progress-journal-entry { min-width: 0; padding: 2px 0 10px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .progress-journal-entry p { margin: 0; color: var(--gray-700); font-size: 12px; line-height: 1.65; }
 .progress-journal-entry time { flex: 0 0 auto; padding-top: 2px; color: var(--gray-400); font-size: 9px; font-variant-numeric: tabular-nums; }
-.progress-journal-list li.status-warning .progress-journal-marker { border-color: #f0dcae; background: var(--color-warning-50); color: var(--color-warning-900); }
+.progress-journal-list li.status-warning .progress-journal-marker { border-color: var(--orange-tile); background: var(--color-warning-50); color: var(--color-warning-900); }
 .progress-journal-list li.status-completed .progress-journal-marker { background: var(--main-50); }
 .progress-journal-error { margin: -2px 14px 13px; padding: 8px 10px; display: flex; align-items: center; gap: 6px; border-radius: 8px; background: var(--color-error-50); color: var(--color-error-700); font-size: 11px; }
 

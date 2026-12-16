@@ -100,7 +100,41 @@ async def _load_knowledge_scope(
 
 # ── Request / Response ────────────────────────────────────────────────────────
 
+class KnowledgeScope(BaseModel):
+    mode: Literal["auto", "all", "selected", "off"] = "auto"
+    base_id: Optional[uuid.UUID] = None
+    file_id: Optional[uuid.UUID] = None
+
+
+def resolve_knowledge_scope(scope, catalog, agent=None):
+    """Resolve again on every turn, including resumptions. Never widen an invalid selection."""
+    tools = getattr(agent, "tool_names", None)
+    if scope.mode == "off":
+        return [], []
+    if tools is not None and "kb_search" not in tools:
+        if scope.mode != "auto":
+            raise HTTPException(403, "当前智能体未启用知识库检索")
+        return [], []
+    if scope.mode == "selected":
+        catalog = [kb for kb in catalog if kb["id"] == str(scope.base_id)]
+        if not catalog:
+            raise HTTPException(403, "知识库不存在或无权访问，请重新选择")
+        if scope.file_id:
+            files = [f for f in catalog[0]["files"] if f["id"] == str(scope.file_id)]
+            if not files:
+                raise HTTPException(403, "文件不存在或不属于所选知识库")
+            if sum(f["filename"] == files[0]["filename"] for f in catalog[0]["files"]) > 1:
+                files = [{**files[0], "ambiguous": True}]
+            catalog = [{**catalog[0], "files": files}]
+    elif scope.base_id or scope.file_id:
+        raise HTTPException(422, "指定文件或知识库时请选择限定范围")
+    if scope.mode == "all" and not catalog:
+        raise HTTPException(422, "当前没有可检索的知识库")
+    return [kb["id"] for kb in catalog], catalog
+
+
 class ChatRequest(BaseModel):
+    knowledge_scope: KnowledgeScope = Field(default_factory=KnowledgeScope)
     query: str = Field(..., min_length=1, max_length=4096)
     request_id: Optional[uuid.UUID] = None
     conversation_id: Optional[str] = None  # None = 创建新会话
@@ -941,6 +975,7 @@ async def send_message_stream(
                 saved_agent = json.loads(user_message.metadata_json or "{}")
             except (TypeError, ValueError):
                 saved_agent = {}
+            req.knowledge_scope = KnowledgeScope.model_validate(saved_agent.get("knowledge_scope") or {})
             if req.agent_id != saved_agent.get("agent_id"):
                 raise HTTPException(409, "恢复时不能切换智能体，请新建对话")
             if selected_agent:
@@ -961,6 +996,7 @@ async def send_message_stream(
                     "skills": skill_payload,
                     "model_id": selected_model.id,
                     "deep_research": req.deep_research,
+                    "knowledge_scope": req.knowledge_scope.model_dump(mode="json"),
                     **({"agent_id": selected_agent.id, "agent_name": selected_agent.name,
                         "agent_snapshot": selected_agent.snapshot} if selected_agent else {}),
                 }, ensure_ascii=False),
@@ -977,6 +1013,9 @@ async def send_message_stream(
             session, current_user.id
         )
 
+        knowledge_base_ids, knowledge_catalog = resolve_knowledge_scope(
+            req.knowledge_scope, knowledge_catalog, selected_agent
+        )
         session.add(stream_run)
         try:
             await session.commit()
@@ -1007,7 +1046,7 @@ async def send_message_stream(
                 image_for_context = req.image
             else:
                 try:
-                    from app.ocr.engine import ocr_image_to_text
+                    from backend.services.ocr_settings import image_text as ocr_image_to_text
                     _ocr_text = (await ocr_image_to_text(req.image)).strip()
                     effective_query = (
                         f"{req.query}\n\n[图片识别内容（OCR）]:\n{_ocr_text}"
@@ -1035,6 +1074,8 @@ async def send_message_stream(
             deep_research=req.deep_research,
             agent_config=selected_agent,
         )
+        _chat_ctx.knowledge_mode = req.knowledge_scope.mode
+        _chat_ctx.knowledge_file_id = str(req.knowledge_scope.file_id) if req.knowledge_scope.file_id else None
         _chat_ctx.execution_id = str(execution.id)
         _chat_ctx.local_trace_id = stream_run.local_trace_id or ""
         _chat_ctx.observability_trace_id = stream_run.observability_trace_id or ""
@@ -1223,6 +1264,8 @@ async def send_message_stream(
             elapsed = round(time.perf_counter() - deep_start, 3)
 
             meta = {
+                "sources": deep_result.get("sources") or [],
+                "retrieval": deep_result.get("retrieval") or {},
                 "intent": "deepagents",
                 "agent_mode": agent_mode,
                 "steps": step_objs,
@@ -1240,7 +1283,8 @@ async def send_message_stream(
             done_payload = {
                 "type": "done",
                 "content": answer,
-                "sources": [],
+                "sources": deep_result.get("sources") or [],
+                "retrieval": deep_result.get("retrieval") or {},
                 "intent": "deepagents",
                 "agent_mode": agent_mode,
                 "run_id": delegation_run_id,
@@ -1392,6 +1436,7 @@ async def send_message_stream(
             "intent": "dynamic",
             "agent_mode": agent_mode,
             "sources": dyn_result.get("sources") or [],
+            "retrieval": dyn_result.get("retrieval") or {},
             "steps": _dyn_collected_steps,
             "progress_summaries": _dyn_progress,
             "artifacts": _dyn_collected_artifacts,
@@ -1408,6 +1453,7 @@ async def send_message_stream(
             "type": "done",
             "content": answer,
             "sources": dyn_result.get("sources") or [],
+            "retrieval": dyn_result.get("retrieval") or {},
             "intent": "dynamic",
             "agent_mode": agent_mode,
             "run_id": delegation_run_id,

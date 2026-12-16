@@ -1,52 +1,95 @@
 <template>
-  <div class="layout" :class="{ 'is-sidebar-open': sidebarOpen, 'is-sidebar-collapsed': sidebarCollapsed }">
+  <div class="layout" @keydown.esc="sidebarOpen = false" :class="{ 'is-sidebar-open': sidebarOpen, 'is-sidebar-collapsed': sidebarCollapsed }">
     <button v-if="sidebarOpen" class="sidebar-backdrop" aria-label="关闭侧边栏" @click="sidebarOpen = false"></button>
-    <aside class="sidebar">
-      <div class="sidebar-brand-row">
-        <button type="button" class="sidebar-brand" title="EasyRAG 首页" @click="$router.push('/')">
-          <span class="brand-logo"><Asterisk :size="22" :stroke-width="1.9" /></span>
-          <span class="brand-copy"><span class="brand-name">EasyRAG</span><small>知识与智能协作</small></span>
+    <aside class="sidebar" aria-label="工作空间">
+      <div class="sidebar-rail">
+        <button class="rail-action sidebar-brand" title="EasyRAG 首页" aria-label="EasyRAG 首页" @click="sessions?.newChat(null)">
+          <img src="/mark.svg" alt="" width="25" height="25" />
         </button>
-        <button type="button" class="sidebar-collapse" :title="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'" :aria-label="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'" :aria-expanded="!sidebarCollapsed" @click="sidebarCollapsed = !sidebarCollapsed"><PanelLeft :size="17" /></button>
+        <button class="rail-action home-action" :class="{ active: route.path === '/' }" aria-label="对话" data-hint="对话" @click="showChat"><House :size="18" /></button>
+        <button class="rail-action quick-trigger" data-hint="搜索" :aria-label="'搜索 ' + shortcut" aria-keyshortcuts="Control+k Meta+k" @click="openSwitcher"><Search :size="18" /></button>
+        <button class="rail-action" title="新建会话" aria-label="新建会话" @click="sessions?.newChat(null)"><SquarePen :size="17" /></button>
+        <button class="rail-action" data-hint="已归档聊天" aria-label="已归档聊天" @click="sessions?.showArchives()"><Archive :size="17" /></button>
+        <nav class="rail-pages" aria-label="快捷导航">
+          <router-link v-for="page in pages.slice(1)" :key="page.path" :to="destination(page.path)"
+            :aria-label="page.label" :data-hint="page.label" class="rail-action" exact-active-class="active">
+            <component :is="page.icon" :size="17" />
+          </router-link>
+        </nav>
+        <button class="rail-action sidebar-expand" data-hint="展开侧边栏" aria-label="展开侧边栏" @click="sidebarCollapsed = false"><PanelLeftOpen :size="17" /></button>
+        <button class="user-avatar rail-avatar" title="账户设置" aria-label="账户设置" @click="openSettings">{{ avatarLetter }}</button>
       </div>
-      <nav class="sidebar-nav">
-        <button class="nav-item primary-action" title="在最近中新建会话" @click="sessions?.newChat(null)"><Plus :size="17" class="nav-icon" /><span class="nav-text">新建会话</span></button>
-        <router-link :to="{ path: '/', query: chatStore.activeConversationId ? { session: chatStore.activeConversationId } : {} }" class="nav-item" title="智能对话" exact-active-class="active"><MessagesSquare :size="17" class="nav-icon" /><span class="nav-text">对话</span></router-link>
-        <router-link to="/knowledge" class="nav-item" title="知识空间" active-class="active"><LibraryBig :size="17" class="nav-icon" /><span class="nav-text">知识库</span></router-link>
-        <router-link to="/agents" class="nav-item" title="智能体管理" active-class="active"><Bot :size="17" class="nav-icon" /><span class="nav-text">智能体</span></router-link>
-        <router-link to="/observability" class="nav-item" title="观测与评测" active-class="active"><ChartNoAxesCombined :size="17" class="nav-icon" /><span class="nav-text">观测与评测</span></router-link>
-        <router-link to="/memory" class="nav-item" title="记忆管理" active-class="active"><BrainCircuit :size="17" class="nav-icon" /><span class="nav-text">记忆</span></router-link>
-        <router-link to="/mcp" class="nav-item" title="MCP 工具中心" active-class="active"><Blocks :size="17" class="nav-icon" /><span class="nav-text">MCP 工具</span></router-link>
-      </nav>
-      <div class="sidebar-conversations"><WorkspaceSessions ref="sessions" @select="showChat" /></div>
-      <div class="sidebar-footer">
-        <span class="user-avatar">{{ avatarLetter }}</span>
-        <span class="user-badge"><strong>{{ auth.username }}</strong><small>已登录</small></span>
-        <button class="btn-logout" title="退出登录" @click="logout"><LogOut :size="15" /></button>
+      <div class="sidebar-pane">
+        <div class="sidebar-brand-row">
+          <button ref="sidebarBrand" class="brand-copy" :title="'EasyRAG ' + appVersion" @click="sessions?.newChat(null)">
+            <img src="/mark.svg" alt="" width="23" height="23" />EasyRAG
+          </button>
+          <button class="sidebar-collapse" title="收起侧边栏" aria-label="收起侧边栏" @click="sidebarCollapsed = true"><PanelLeftClose :size="16" /></button>
+          <button class="sidebar-close" title="关闭侧边栏" @click="closeSidebar"><X :size="17" /></button>
+        </div>
+        <nav class="sidebar-nav" aria-label="主导航">
+          <div class="sidebar-shortcuts">
+            <button class="nav-item compose-entry" @click="sessions?.newChat(null)">
+              <SquarePen :size="16" />新建对话
+            </button>
+            <button class="sidebar-tool quick-trigger" :title="'搜索 · ' + shortcut" aria-label="快速搜索" @click="openSwitcher"><Search :size="16" /></button>
+            <button class="sidebar-tool" title="已归档聊天" aria-label="已归档聊天" @click="sessions?.showArchives()"><Archive :size="16" /></button>
+          </div>
+          <button class="nav-section-title" :aria-expanded="navOpen" @click="navOpen = !navOpen">
+            工作空间 <ChevronRight :size="12" />
+          </button>
+          <div v-show="navOpen" class="nav-pages">
+            <router-link v-for="page in pages" :key="page.path"
+              :to="destination(page.path)" class="nav-item" :title="page.title" exact-active-class="active"
+              @click="closeSidebar">
+              <component :is="page.icon" :size="16" /><span>{{ page.label }}</span>
+            </router-link>
+          </div>
+        </nav>
+        <div class="sidebar-conversations"><WorkspaceSessions ref="sessions" :in-chat="route.path === '/'" @select="showChat" /></div>
+        <div class="sidebar-footer">
+          <button class="user-badge" :title="displayName" aria-label="账户设置" @click="openSettings">
+            <span class="user-avatar">{{ avatarLetter }}</span>
+            <strong>{{ displayName }}</strong>
+          </button>
+          <button class="sidebar-tool" aria-label="设置" title="设置" @click="openSettings"><Settings :size="16" /></button>
+          <button class="btn-logout" title="退出登录" @click="logout"><LogOut :size="15" /></button>
+        </div>
       </div>
     </aside>
-    <main class="main">
-      <header class="app-topbar">
-        <button type="button" class="sidebar-toggle" title="工作区与会话" aria-label="工作区与会话" :aria-expanded="sidebarOpen" @click="sidebarOpen = !sidebarOpen"><PanelLeft :size="18" /></button>
+    <main class="main" :inert="sidebarOpen">
+      <header class="app-topbar" :class="{ 'is-home': route.path === '/' && !chatStore.activeConversationId && !chatStore.activeWorkspaceId }">
+        <button type="button" ref="sidebarToggle" class="sidebar-toggle" title="工作区与会话" aria-label="工作区与会话" :aria-expanded="sidebarOpen" @click="sidebarOpen = !sidebarOpen"><PanelLeft :size="18" /></button>
         <div class="app-topbar-copy session-breadcrumb">
-          <span v-if="route.path === '/' && chatStore.activeConversation" class="session-workspace-name"><Folder :size="14" /><span>{{ currentWorkspaceName }}</span><span class="session-breadcrumb-divider">/</span></span>
+          <span v-if="route.path === '/' && (chatStore.activeConversationId || chatStore.activeWorkspaceId)" class="session-workspace-name"><Folder :size="14" /><span>{{ currentWorkspaceName }}</span><span class="session-breadcrumb-divider">/</span></span>
+          <span v-if="route.path !== '/'" class="session-workspace-name">工作空间 <ChevronRight :size="14" /></span>
+          <component :is="currentPage?.icon" class="breadcrumb-icon" :size="16" />
           <span class="app-topbar-name">{{ pageTitle }}</span>
-          <span v-if="route.path !== '/' || !chatStore.activeConversationId" class="app-topbar-description">{{ pageDescription }}</span>
         </div>
         <div class="app-topbar-meta">
           <button v-if="route.path === '/' && chatStore.activeConversationId" type="button" class="session-id-badge" :title="`Session ID: ${chatStore.activeConversationId}（点击复制）`" @click="copySession"><Copy :size="12" /><span>{{ copied ? '已复制' : `Session ${chatStore.activeConversationId.slice(0, 8)}` }}</span></button>
-          <span class="app-version-badge">{{ appVersion }}</span>
+          <ThemeSwitch />
         </div>
       </header>
       <div class="main-content"><router-view v-slot="{ Component }"><keep-alive><component :is="Component" /></keep-alive></router-view></div>
     </main>
+    <SettingsCenter v-if="settingsTab" :initial-tab="settingsTab" @close="settingsTab = ''" @use-model="useModel" />
+    <QuickSwitch
+      ref="switcher" :pages="pages"
+      @create="sessions?.newChat($event ?? null)"
+      @page="router.push(destination($event))"
+      @chat="selectChat"
+    />
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, provide, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Asterisk, Blocks, Bot, BrainCircuit, ChartNoAxesCombined, Copy, Folder, LibraryBig, LogOut, MessagesSquare, PanelLeft, Plus } from 'lucide-vue-next'
+import SettingsCenter from '../components/SettingsCenter.vue'
+import { Settings, Archive, ChevronRight, Blocks, Bot, BrainCircuit, ChartNoAxesCombined, Copy, Folder, House, LibraryBig, LogOut, MessagesSquare, PanelLeft, PanelLeftClose, PanelLeftOpen, Search, SquarePen, X } from 'lucide-vue-next'
+import ThemeSwitch from '../components/ThemeSwitch.vue'
+import QuickSwitch from '../components/QuickSwitch.vue'
 import WorkspaceSessions from '../components/WorkspaceSessions.vue'
 import { useAuthStore } from '../stores/auth'
 import { useChatStore } from '../stores/chat'
@@ -58,14 +101,48 @@ chatStore.resetForUser()
 const router = useRouter()
 const route = useRoute()
 const sessions = ref(null)
+const sidebarToggle = ref(null)
+const sidebarBrand = ref(null)
+const navOpen = ref(true)
 const sidebarOpen = ref(false)
+const compact = window.matchMedia('(max-width: 1060px)')
+const closeSidebar = () => { sidebarOpen.value = false }
+watch(sidebarOpen, open => {
+  if (open) sidebarBrand.value?.focus()
+  else sidebarToggle.value?.focus()
+}, { flush: 'post' })
 const sidebarCollapsed = ref(false)
+watch(sidebarCollapsed, async collapsed => {
+  await nextTick()
+  document.querySelector(collapsed ? '.sidebar-expand' : '.sidebar-collapse')?.focus({ preventScroll: true })
+})
 const copied = ref(false)
 const appVersion = ref('v0.3.1')
-const avatarLetter = computed(() => (auth.username || '?').slice(0, 1).toUpperCase())
+const displayName = computed(() => auth.user?.display_name?.trim() || auth.username || '账户')
+const avatarLetter = computed(() => Array.from(displayName.value)[0].toUpperCase())
 const currentWorkspaceName = computed(() => chatStore.workspaces.find(w => w.id === chatStore.activeWorkspaceId)?.name || '最近')
-const pageTitle = computed(() => ({ '/observability':'观测与评测', '/agents': '智能体管理', '/knowledge': '知识空间', '/memory': '记忆管理', '/mcp': 'MCP 工具中心' }[route.path] || chatStore.activeConversation?.title || '智能对话'))
-const pageDescription = computed(() => ({ '/observability':'执行过程、用量与质量', '/agents': '角色配置与模型连接', '/knowledge': '组织资料、检索与评估', '/memory': '查看和修正 Agent 记住的信息', '/mcp': '管理远程与本地扩展工具能力' }[route.path] || '从你的知识与工具中获得答案'))
+const switcher = ref(null)
+const shortcut = /Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'
+const pages = [
+  { path: '/', label: '对话', title: '智能对话', icon: MessagesSquare },
+  { path: '/knowledge', label: '知识库', title: '知识空间', icon: LibraryBig },
+  { path: '/agents', label: '智能体', title: '智能体管理', icon: Bot },
+  { path: '/observability', label: '观测与评测', title: '观测与评测', icon: ChartNoAxesCombined },
+  { path: '/memory', label: '记忆', title: '记忆管理', icon: BrainCircuit },
+  { path: '/mcp', label: 'MCP 工具', title: 'MCP 工具中心', icon: Blocks },
+]
+const currentPage = computed(() => pages.find(page => page.path === route.path))
+const pageTitle = computed(() => {
+  if (route.path === '/' && chatStore.activeConversation?.title) return chatStore.activeConversation.title
+  return currentPage.value?.title || 'EasyRAG'
+})
+function destination(path) {
+  return path === '/' && chatStore.activeConversationId ? { path, query: { session: chatStore.activeConversationId } } : path
+}
+function selectChat(id) {
+  chatStore.selectConversation(id)
+  showChat()
+}
 
 watch(() => [route.path, route.query.session], ([path, id], previous = []) => {
   if (path !== '/') { sidebarOpen.value = false; return }
@@ -84,65 +161,65 @@ watch(() => [chatStore.activeConversationId, route.path], ([id]) => {
 
 function showChat() {
   sidebarOpen.value = false
-  router.push({ path: '/', query: chatStore.activeConversationId ? { session: chatStore.activeConversationId } : {} })
+  router.push(destination('/'))
 }
+const settingsTab = ref('')
+const modelChange = ref(null)
+function openSettings() {
+  closeSidebar()
+  settingsTab.value = 'profile'
+}
+function openProviders() {
+  closeSidebar()
+  settingsTab.value = 'keys'
+}
+function useModel(model) {
+  settingsTab.value = ''
+  if (route.path === '/') modelChange.value = { selected: model.id }
+  else {
+    chatStore.startNewConversation()
+    router.push({ path: '/', query: { agent: 'default-chatbot', model: model.id } })
+  }
+}
+provide('modelSettings', {
+  openProviders, modelChange,
+  refresh: () => { modelChange.value = { selected: '' } },
+})
+watch(() => route.fullPath, () => {
+  if (route.path === '/agents' && route.query.tab === 'providers') {
+    openProviders()
+    const query = { ...route.query }
+    delete query.tab
+    router.replace({ path: route.path, query })
+  }
+}, { immediate: true })
 function logout() { auth.logout(); chatStore.resetForUser(); router.push('/login') }
 async function copySession() {
   try { await navigator.clipboard.writeText(chatStore.activeConversationId); copied.value = true }
   catch { copied.value = false }
 }
+async function openSwitcher() {
+  if (sidebarOpen.value) {
+    closeSidebar()
+    await nextTick()
+  }
+  switcher.value.open()
+}
+function focusSearch(event) {
+  if (event.isComposing || event.repeat || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
+  if (document.querySelector('[aria-modal="true"], .modal-overlay')) return
+  event.preventDefault()
+  if (document.querySelector('dialog[open]')) switcher.value.close()
+  else openSwitcher()
+}
+onUnmounted(() => {
+  compact.removeEventListener('change', closeSidebar)
+  window.removeEventListener('keydown', focusSearch)
+})
 onMounted(async () => {
+  compact.addEventListener('change', closeSidebar)
+  window.addEventListener('keydown', focusSearch)
   void chatStore.loadConversations()
   try { const info = await api.get('/health'); if (info.version) appVersion.value = `v${String(info.version).replace(/^v/, '')}` } catch { /* use build version */ }
 })
 </script>
-
-<style scoped>
-.sidebar-brand-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 48px; }
-.sidebar-brand { min-width: 0; border: 0; background: transparent; text-align: left; }
-.sidebar-collapse { display: grid; place-items: center; width: 28px; height: 30px; flex-shrink: 0; border: 0; border-radius: 6px; background: transparent; color: var(--gray-500); }
-.sidebar-collapse:hover { background: var(--gray-100); color: var(--gray-900); }
-@media (min-width: 1061px) {
-  .is-sidebar-collapsed .sidebar { width: 72px; padding-inline: 12px; }
-  .is-sidebar-collapsed .sidebar-brand { display: none; }
-  .is-sidebar-collapsed .sidebar-brand-row { justify-content: center; }
-  .is-sidebar-collapsed .sidebar-conversations,
-  .is-sidebar-collapsed .nav-text,
-  .is-sidebar-collapsed .user-badge,
-  .is-sidebar-collapsed .btn-logout { display: none; }
-  .is-sidebar-collapsed .nav-item { justify-content: center; padding: 0; }
-  .is-sidebar-collapsed .sidebar-footer { justify-content: center; padding: 0; }
-}
-.sidebar-conversations { min-height: 0; overflow: hidden; }
-.session-breadcrumb { min-width: 0; flex: 1; }
-.app-topbar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session-workspace-name { display: flex; align-items: center; gap: 8px; color: var(--gray-500); font-size: 12px; min-width: 0; max-width: 180px; flex-shrink: 0; }
-.session-workspace-name > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session-breadcrumb-divider { padding-inline: 3px; color: var(--gray-300); }
-.session-id-badge { display: flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--gray-150); border-radius: 6px; background: transparent; color: var(--gray-500); font: 10px ui-monospace, monospace; white-space: nowrap; cursor: pointer; }
-.session-id-badge:hover { color: var(--gray-950); border-color: var(--gray-300); }
-.sidebar-toggle { display: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; margin-right: 10px; border: 0; border-radius: 5px; background: transparent; color: var(--gray-600); cursor: pointer; }
-.sidebar-backdrop { display: none; }
-@media (max-width: 1060px) {
-  .sidebar-collapse { display: none; }
-  .sidebar-brand-row { justify-content: center; }
-  .is-sidebar-open .sidebar-brand-row { justify-content: flex-start; }
-  .sidebar-toggle { display: inline-flex; flex-shrink: 0; }
-  .is-sidebar-open .sidebar { position: fixed; top: 0; bottom: 0; left: 0; z-index: 110; width: min(300px, 85vw); padding-inline: 13px; }
-  .is-sidebar-open .sidebar-brand { justify-content: flex-start; }
-  .is-sidebar-open .brand-copy, .is-sidebar-open .user-badge { display: flex; }
-  .is-sidebar-open .nav-text, .is-sidebar-open .btn-logout { display: block; }
-  .is-sidebar-open .sidebar-conversations { display: flex; }
-  .is-sidebar-open .sidebar-nav { align-items: stretch; }
-  .is-sidebar-open .nav-item { width: auto; justify-content: flex-start; padding: 0 12px; }
-  .is-sidebar-open .sidebar-footer { justify-content: flex-start; padding: 0 8px; }
-  .is-sidebar-open .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 109; border: 0; background: rgba(20, 20, 20, .3); }
-}
-@media (max-width: 760px) {
-  .session-workspace-name { max-width: 90px; font-size: 11px; }
-  .session-breadcrumb { gap: 5px; }
-  .app-topbar-name { font-size: 13px; }
-  .session-id-badge span { display: none; }
-  .app-version-badge { display: none; }
-}
-</style>

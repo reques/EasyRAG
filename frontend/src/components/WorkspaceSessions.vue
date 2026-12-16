@@ -1,10 +1,11 @@
 <template>
   <section class="workspace-sessions" aria-label="工作区与会话">
     <div class="workspace-section-heading">
-      <span>项目 / 工作区</span>
+      <span>项目与会话</span>
+      <button class="workspace-icon-button filter-toggle" title="筛选工作区" :aria-expanded="filterOpen" @click="toggleFilter"><Search :size="15" /></button>
       <button type="button" class="workspace-icon-button" title="新建工作区" aria-label="新建工作区" @click="openDialog('create-workspace')"><FolderPlus :size="16" /></button>
     </div>
-    <label class="workspace-search"><Search :size="13" /><input v-model="search" aria-label="搜索会话或工作区" placeholder="搜索会话…" /></label>
+    <label v-if="filterOpen" class="workspace-search" @keydown.esc.stop="toggleFilter"><Search :size="13" /><input ref="searchInput" v-model="search" type="search" aria-label="搜索会话或工作区" placeholder="搜索会话或工作区" /></label>
     <div v-if="store.loadError || actionError" class="workspace-error" role="alert">
       {{ actionError || store.loadError }}
       <button type="button" @click="actionError = ''; store.loadConversations()">重试</button>
@@ -12,9 +13,9 @@
     <div v-if="store.loading && !store.conversations.length && !store.workspaces.length" class="workspace-empty">正在加载…</div>
     <div class="workspace-tree">
       <section v-for="bucket in visibleBuckets" :key="bucket.id" class="workspace-bucket">
-        <div v-if="bucket.groups.length || bucket.custom" class="workspace-bucket-heading"><span>{{ bucket.name }}</span><button v-if="bucket.custom" class="workspace-icon-button" :aria-label="`${bucket.name}分区菜单`" @click="openMenu('section', bucket, $event)"><MoreHorizontal :size="13" /></button></div>
+        <div v-if="bucket.custom || (bucket.name && bucket.name !== '项目' && bucket.groups.length)" class="workspace-bucket-heading"><span>{{ bucket.name }}</span><button v-if="bucket.custom" class="workspace-icon-button" :aria-label="`${bucket.name}分区菜单`" @click="openMenu('section', bucket, $event)"><MoreHorizontal :size="13" /></button></div>
       <section v-for="group in bucket.groups" :key="group.id || 'ungrouped'" class="workspace-group">
-        <div class="workspace-group-heading" :class="{ current: store.activeWorkspaceId === group.id && store.activeConversationId }">
+        <div class="workspace-group-heading" :class="{ current: inChat && store.activeWorkspaceId === group.id && store.activeConversationId }">
           <button type="button" class="workspace-folder" :aria-expanded="isOpen(group)" @click="toggleGroup(group)">
             <ChevronDown :size="12" :class="{ collapsed: !isOpen(group) }" />
             <component :is="group.id ? Folder : MessagesSquare" :size="16" />
@@ -24,9 +25,9 @@
           <button type="button" class="workspace-icon-button group-action" :aria-label="`在${group.name}中新建会话`" title="新建会话" :disabled="creating" @click="newChat(group.id)"><Plus :size="14" /></button>
         </div>
         <div v-if="isOpen(group)" class="workspace-children">
-          <div v-for="conv in displayedConversations(group)" :key="conv.id" class="workspace-conversation" :class="{ selected: isSelected(conv) }">
-            <button type="button" class="workspace-conversation-link" :title="conv.is_draft ? '未发送的临时会话，切换后自动消失' : `${conv.title || '新对话'}\nSession: ${conv.id}`" :aria-current="isSelected(conv) ? 'page' : undefined" @click="select(conv.id)">
-              <span class="workspace-session-dot"></span><span>{{ conv.title || '新对话' }}</span>
+          <div v-for="conv in displayedConversations(group)" :key="conv.id" class="workspace-conversation" :class="{ selected: inChat && isSelected(conv) }">
+            <button type="button" class="workspace-conversation-link" :title="conv.is_draft ? '未发送的临时会话，切换后自动消失' : `${conv.title || '新对话'}\nSession: ${conv.id}`" :aria-current="inChat && isSelected(conv) ? 'page' : undefined" @click="select(conv.id)">
+              <MessageCircle :size="13" class="workspace-session-icon" /><span>{{ conv.title || '新对话' }}</span>
               <small v-if="conv.is_draft" class="workspace-draft-label">草稿</small>
             </button>
             <button v-if="!conv.is_draft" type="button" class="workspace-icon-button conversation-action" :aria-label="`${conv.title || '新对话'}会话菜单`" @click="openMenu('conversation', conv, $event)"><MoreHorizontal :size="15" /></button>
@@ -40,7 +41,6 @@
       <div v-if="!visibleGroups.length" class="workspace-empty">没有匹配的工作区或会话</div>
       <button v-if="!store.workspaces.length && !search" type="button" class="workspace-onboard" @click="openDialog('create-workspace')"><FolderPlus :size="17" /><span>按项目整理会话<small>为不同工作创建独立空间</small></span></button>
     </div>
-    <button type="button" class="workspace-archives-button" @click="showArchives"><Archive :size="14" /> 已归档聊天</button>
 
     <Teleport to="body">
       <div v-if="menu" class="conv-menu-overlay" @click="menu = null" @contextmenu.prevent="menu = null" @keydown.esc="menu = null">
@@ -110,14 +110,22 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Archive, ChevronDown, ChevronRight, Copy, Folder, FolderInput, FolderOpen, FolderPlus, List, MessagesSquare, MoreHorizontal, Pencil, Pin, Plus, Search, Settings2, Sparkles, Trash2, X } from 'lucide-vue-next'
+import { Archive, ChevronDown, ChevronRight, Copy, Folder, FolderInput, FolderOpen, FolderPlus, List, MessageCircle, MessagesSquare, MoreHorizontal, Pencil, Pin, Plus, Search, Settings2, Sparkles, Trash2, X } from 'lucide-vue-next'
 import { useChatStore } from '../stores/chat'
 import api from '../api'
 import { sectionWorkspaces } from '../utils/workspace-sessions.js'
 import { openWorkspaceDirectory } from '../api/workspace-opener.js'
 
 const store = useChatStore()
+defineProps({ inChat: Boolean })
 const emit = defineEmits(['select'])
+const searchInput = ref(null)
+const filterOpen = ref(false)
+function toggleFilter() {
+  filterOpen.value = !filterOpen.value
+  if (filterOpen.value) nextTick(() => searchInput.value?.focus())
+  else search.value = ''
+}
 const search = ref('')
 const collapsed = ref({})
 const expanded = ref({})
@@ -183,7 +191,7 @@ async function newChat(workspaceId = store.activeWorkspaceId) {
   } catch (error) { actionError.value = detail(error) }
   finally { creating.value = false }
 }
-defineExpose({ newChat })
+defineExpose({ newChat, showArchives })
 
 function openMenu(kind, item, event) {
   if (menu.value?.kind === kind && menu.value.item.id === item.id) { menu.value = null; return }
@@ -303,43 +311,51 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', closeMenu, true); w
 </script>
 
 <style scoped>
-.workspace-sessions { min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 12px; }
+.workspace-sessions { min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 8px; }
 .workspace-section-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; color: var(--gray-500); font-size: 12px; font-weight: 500; letter-spacing: .03em; }
 .workspace-icon-button { width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; padding: 0; border: 0; border-radius: 6px; color: var(--gray-500); background: transparent; cursor: pointer; }
 .workspace-icon-button:hover, .workspace-icon-button:focus-visible { background: var(--gray-150); color: var(--gray-950); }
-.workspace-search { min-height: 34px; margin: 0 4px; padding: 6px 9px; display: flex; align-items: center; gap: 7px; border: 1px solid var(--gray-150); border-radius: 7px; color: var(--gray-400); background: #fff; }
+.workspace-search { min-height: 34px; margin: 0 4px; padding: 6px 9px; display: flex; align-items: center; gap: 7px; border: 1px solid var(--gray-150); border-radius: 7px; color: var(--gray-400); background: var(--gray-0); }
 .workspace-search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; font-size: 12px; }
-.workspace-search:focus-within { border-color: var(--gray-500); }
-.workspace-tree { min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 2px 18px; scrollbar-gutter: stable; }
-.workspace-group + .workspace-group { margin-top: 18px; }
+.workspace-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.filter-toggle { margin-left: auto; }
+.filter-toggle[aria-expanded=true] { background: var(--gray-100); color: var(--foreground); }
+.workspace-search input:focus-visible { outline: 0; }
+.workspace-tree { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 2px 10px; scrollbar-width: thin; }
+.workspace-group + .workspace-group { margin-top: 6px; }
 .workspace-group-heading { display: flex; align-items: center; gap: 1px; height: 33px; border-radius: 7px; }
-.workspace-folder { display: flex; flex: 1; min-width: 0; height: 100%; align-items: center; gap: 7px; padding: 0 4px 0 0; text-align: left; border: 0; background: transparent; color: var(--gray-800); font-size: 12px; cursor: pointer; }
+.workspace-folder { display: flex; flex: 1; min-width: 0; height: 100%; align-items: center; gap: 7px; padding: 0 4px 0 0; text-align: left; border: 0; background: transparent; color: var(--gray-800); font-size: 13px; cursor: pointer; }
 .workspace-folder > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .workspace-folder > svg { flex: 0 0 auto; }
+.workspace-folder > svg:nth-child(2) { color: var(--gray-500); }
 .workspace-folder > svg:first-child { color: var(--gray-400); transition: transform .15s; }
 .workspace-folder > svg.collapsed { transform: rotate(-90deg); }
-.workspace-folder small { margin-left: auto; color: var(--gray-400); font-size: 10px; font-variant-numeric: tabular-nums; }
-.workspace-group-heading:hover { background: rgba(255,255,255,.55); }
+.workspace-folder small { margin-left: auto; color: var(--gray-400); font-size: 11px; font-variant-numeric: tabular-nums; }
+.workspace-group-heading:hover { background: var(--gray-100); }
 .workspace-group-heading.current .workspace-folder { color: var(--gray-1000); font-weight: 650; }
-.group-action { width: 22px; opacity: .4; }
-.workspace-project-menu-button { width: 28px; height: 28px; opacity: 1; color: var(--gray-700); }
+.group-action { width: 22px; opacity: .65; }
+.workspace-project-menu-button { width: 24px; height: 24px; color: var(--gray-500); }
+@media (hover: hover) {
+  .workspace-group-heading:not(:hover, :focus-within) :is(.workspace-project-menu-button:not(.opened), .group-action) { opacity: 0; }
+}
 .workspace-project-menu-button.opened { background: var(--gray-150); color: var(--gray-1000); }
 .workspace-group-heading:hover .group-action, .group-action:focus-visible { opacity: 1; }
-.workspace-children { padding-top: 3px; margin-left: 15px; }
+.workspace-children { padding-top: 3px; margin-left: 10px; }
 .workspace-conversation { display: flex; align-items: center; min-width: 0; min-height: 35px; margin-bottom: 2px; border-radius: 7px; }
 .workspace-conversation:hover { background: var(--gray-100); }
-.workspace-conversation.selected { background: #fff; box-shadow: inset 0 0 0 1px var(--gray-150); }
-.workspace-conversation-link { display: flex; flex: 1; align-items: center; min-width: 0; gap: 8px; padding: 9px 5px 9px 9px; border: 0; background: transparent; text-align: left; color: var(--gray-700); font-size: 13px; cursor: pointer; }
-.workspace-conversation-link > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.workspace-conversation.selected { background: var(--gray-100); }
+.workspace-conversation-link { display: flex; flex: 1; align-items: center; min-width: 0; gap: 8px; padding: 8px 4px 8px 8px; border: 0; background: transparent; text-align: left; color: var(--gray-700); font-size: 13px; cursor: pointer; }
+.workspace-conversation-link > span:nth-child(2) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .selected .workspace-conversation-link { color: var(--gray-1000); }
-.workspace-session-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--gray-300); flex: 0 0 auto; }
-.selected .workspace-session-dot { background: var(--main-500); }
+.workspace-session-icon { color: var(--gray-400); flex: none; }
+.selected .workspace-session-icon { color: var(--accent); }
 .conversation-action { margin-right: 3px; opacity: 0; }
 .workspace-conversation:hover .conversation-action, .workspace-conversation:focus-within .conversation-action { opacity: 1; }
 .workspace-show-more, .workspace-empty-create { display: flex; align-items: center; gap: 5px; padding: 8px 9px; background: transparent; border: 0; color: var(--gray-500); font-size: 11px; cursor: pointer; }
 .workspace-show-more:hover, .workspace-empty-create:hover { color: var(--gray-950); }
-.workspace-onboard { width: calc(100% - 8px); display: flex; gap: 10px; align-items: flex-start; margin: 22px 4px 0; padding: 14px 11px; border: 1px dashed var(--gray-200); border-radius: 9px; background: transparent; color: var(--gray-600); text-align: left; font-size: 11px; cursor: pointer; }
-.workspace-onboard small { display: block; margin-top: 4px; font-size: 10px; color: var(--gray-400); }
+.workspace-onboard { width: calc(100% - 8px); display: flex; gap: 10px; align-items: flex-start; margin: 22px 4px 0; padding: 14px 11px; border: 0; border-radius: 9px; background: transparent; color: var(--gray-600); text-align: left; font-size: 11px; cursor: pointer; }
+.workspace-onboard:hover { background: var(--gray-50); }
+.workspace-onboard small { display: block; margin-top: 4px; font-size: 11px; color: var(--gray-400); }
 .workspace-empty { padding: 12px 8px; font-size: 12px; color: var(--gray-500); }
 .workspace-error { padding: 8px; color: var(--color-error-500); font-size: 12px; line-height: 1.6; }
 .workspace-error button { margin-left: 6px; text-decoration: underline; background: transparent; border: 0; color: inherit; cursor: pointer; }
@@ -348,23 +364,21 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', closeMenu, true); w
 .workspace-dialog-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 20px; }
 .workspace-dialog-heading h3 { margin: 0; }
 .workspace-dialog label { display: block; margin-bottom: 8px; font-size: 12px; color: var(--gray-700); }
-.workspace-dialog input, .workspace-dialog select { width: 100%; padding: 10px 12px; border: 1px solid var(--gray-200); border-radius: 8px; background: #fff; color: var(--gray-950); font: inherit; font-size: 13px; }
+.workspace-dialog input, .workspace-dialog select { width: 100%; padding: 10px 12px; border: 1px solid var(--gray-200); border-radius: 8px; background: var(--gray-0); color: var(--gray-950); font: inherit; font-size: 13px; }
 .workspace-dialog-description { margin: 10px 0 16px; color: var(--gray-500); font-size: 12px; line-height: 1.8; }
 .workspace-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.workspace-bucket + .workspace-bucket { margin-top: 16px; }
-.workspace-bucket-heading { min-height: 22px; display: flex; align-items: center; justify-content: space-between; padding-left: 3px; color: var(--gray-400); font-size: 10px; }
+.workspace-bucket + .workspace-bucket { margin-top: 12px; }
+.workspace-bucket-heading { min-height: 22px; display: flex; align-items: center; justify-content: space-between; padding-left: 3px; color: var(--gray-400); font-size: 11px; }
 .workspace-bucket-heading:has(> span:empty) { display: none; }
 .workspace-draft-label { margin-left: auto; flex: 0 0 auto; color: var(--gray-400); font-size: 9px; }
-.workspace-empty-section { padding: 8px 4px; font-size: 10px; color: var(--gray-400); }
+.workspace-empty-section { padding: 8px 4px; font-size: 11px; color: var(--gray-400); }
 .workspace-menu-divider { height: 1px; margin: 5px 8px; background: var(--gray-150); }
 .workspace-menu-arrow { margin-left: auto; }
-.workspace-archives-button { display: flex; align-items: center; gap: 8px; padding: 8px; flex-shrink: 0; border: 0; border-top: 1px solid var(--gray-150); background: transparent; color: var(--gray-500); text-align: left; font-size: 11px; cursor: pointer; }
-.workspace-archives-button:hover { color: var(--gray-950); }
 .workspace-archive-list { max-height: min(400px, 50vh); overflow-y: auto; }
 .workspace-archive-list > div { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding-block: 12px; border-bottom: 1px solid var(--gray-150); }
 .workspace-archive-list > div > span { min-width: 0; }
 .workspace-archive-list strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.workspace-archive-list small { display: block; margin-top: 4px; color: var(--gray-400); font-size: 10px; }
+.workspace-archive-list small { display: block; margin-top: 4px; color: var(--gray-400); font-size: 11px; }
 .workspace-archive-list button { flex-shrink: 0; font-size: 11px; }
 .workspace-dialog input + label, .workspace-dialog select + label { margin-top: 14px; }
 @media (prefers-reduced-motion: reduce) { .workspace-folder > svg:first-child { transition: none; } }

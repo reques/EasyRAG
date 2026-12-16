@@ -5,6 +5,17 @@ import { buildTraceRows, normalizeTraceEvents, traceRowStatus } from '../src/uti
 const event = (id, type, output, metadata = {}, extra = {}) => ({
   id, type, output, status: 'running', trace_id: 'run1', metadata: { span: 'main', ...metadata }, ...extra,
 })
+test('one knowledge preflight shows a single expandable operation', () => {
+  const rows = buildTraceRows([
+    event('start', 'planning', '正在检索', { stage: 'retrieve', title: 'retrieve' }),
+    event('hit', 'planning', 'hit · 1 条', { stage: 'retrieve', title: '知识库检索' }),
+    event('end', 'planning', '知识库命中 1 条', { stage: 'retrieve_done' }),
+  ])
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].event.metadata.title, '知识库检索')
+  assert.equal(rows[0].results.length, 2)
+})
+
 const progress = (id, output, source = 'p1', metadata = {}) => event(id, 'reasoning_summary', output, { source_event_id: source, streaming: true, ...metadata })
 
 test('snapshots replace in place and the end marker does not add a row', () => {

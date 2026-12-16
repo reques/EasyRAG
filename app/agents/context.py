@@ -71,6 +71,8 @@ class BaseContext:
     knowledge_base_ids: Tuple[str, ...] = ()
     """已授权知识库 UUID（工具侧 kb_search 授权边界）。"""
 
+    knowledge_mode: str = "auto"
+    knowledge_file_id: Optional[str] = None
     deep_research: bool = False
     agent_config: Any = None
     """Owner-authorized runtime snapshot; never accepted from the client."""

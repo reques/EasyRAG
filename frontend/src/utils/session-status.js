@@ -42,6 +42,22 @@ export function interruptTasks(tasks, stopped, reason = '') {
     : task)
 }
 
+// Citation numbers are local to one answer. Skip status and compaction rows.
+export function sourceHistory(messages) {
+  const turns = []
+  let question = ''
+  let round = 0
+  for (const message of messages) {
+    if (message.role === 'user') {
+      question = message.content || ''
+      round++
+    } else if (message.role === 'assistant' && message.sources?.length) {
+      turns.push({ uid: message.uid, question, round, sources: message.sources })
+    }
+  }
+  return turns.reverse()
+}
+
 export function statusArtifacts(message, tasks = []) {
   const entries = (message?.artifacts || []).filter(a => ['file', 'report', 'document', 'worker'].includes(a.kind) && a.content)
   const result = entries.map((a, i) => ({ id: a.id || `artifact-${i}`, title: a.title || '任务产出', content: a.content }))

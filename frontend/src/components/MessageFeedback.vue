@@ -73,12 +73,12 @@ async function submit(value) {
 <style scoped>
 .answer-feedback { display: inline-flex; flex-direction: column; gap: 7px; align-items: flex-start; font-size: 12px; }
 .feedback-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.feedback-actions button { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 5px; padding: 4px 7px; background: transparent; color: var(--text-secondary, #777); font: inherit; cursor: pointer; }
-.feedback-actions button:hover, .feedback-actions button[aria-pressed="true"] { background: var(--bg-secondary, #f2f2f2); color: var(--text-primary, #222); }
-.feedback-actions button:focus-visible { outline: 2px solid var(--accent, #52796f); outline-offset: 2px; }
+.feedback-actions button { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 5px; padding: 4px 7px; background: transparent; color: var(--text-secondary); font: inherit; cursor: pointer; }
+.feedback-actions button:hover, .feedback-actions button[aria-pressed="true"] { background: var(--bg-secondary); color: var(--text-primary); }
+.feedback-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .feedback-actions button:disabled { opacity: .5; cursor: wait; }
-.feedback-saved, .feedback-form label span { color: var(--text-secondary, #777); }
-.feedback-form { display: grid; gap: 7px; width: min(360px, 70vw); padding: 10px; border: 1px solid var(--gray-150, #e4e4e4); border-radius: 8px; }
-.feedback-form textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 7px; border: 1px solid var(--gray-150, #e4e4e4); border-radius: 5px; color: inherit; background: transparent; font: inherit; }
-.feedback-error { color: var(--danger, #b23a3a); }
+.feedback-saved, .feedback-form label span { color: var(--text-secondary); }
+.feedback-form { display: grid; gap: 7px; width: min(360px, 70vw); padding: 10px; border: 1px solid var(--gray-150); border-radius: 8px; }
+.feedback-form textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 7px; border: 1px solid var(--gray-150); border-radius: 5px; color: inherit; background: transparent; font: inherit; }
+.feedback-error { color: var(--danger); }
 </style>

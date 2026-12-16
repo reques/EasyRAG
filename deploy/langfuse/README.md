@@ -1,5 +1,22 @@
 # 本地 Langfuse
 
+## 统一部署（推荐）
+
+Langfuse 已并入项目根目录 `docker-compose.yml`，与 EasyRAG 和沙盒一同启动。
+新安装或从旧版迁移时，先运行一次 `python scripts/local_langfuse.py prepare-unified`：
+此命令复用 `deploy/langfuse/.env` 中已有凭据，或在不存在时生成，并将带 `LF_`
+前缀的变量写入根目录 `.env`。它不会覆盖现有变量或修改内容采集模式；发现冲突会报错。
+新安装若要上报到本地 Langfuse，还需在启动后按需配置应用的 Langfuse API 密钥。
+
+```powershell
+docker compose -f docker-compose.yml up -d --build
+docker compose -f docker-compose.yml ps
+```
+
+Langfuse 数据继续使用 `easyrag-langfuse_*` 命名卷。旧版独立容器和统一栈不能同时占用同一批端口和数据卷；迁移时先停止旧版独立栈，**不要删除其数据卷**。以下保留旧版配置与验收记录供参考；日常启动使用上面的单文件命令。
+
+## 旧版独立部署记录
+
 独立的可选服务栈：Langfuse Web/worker **4.63.0**、PostgreSQL 17.11、Redis 7.4、ClickHouse 25.12 和 S3 对象存储。根据 [官方 Compose](https://github.com/langfuse/langfuse/blob/v4.63.0/docker-compose.yml) 适配，满足 Python SDK 5.0.2 对服务端 ≥4.59.0 的要求。
 
 所有命令在仓库根目录运行，使用已安装 requirements 的 Python 3.11+。Windows 示例：
