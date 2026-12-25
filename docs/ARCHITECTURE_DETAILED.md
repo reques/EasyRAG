@@ -419,7 +419,7 @@ POST /bases/{kb_id}/upload → 202 + file_id（立刻返回）
   ├─ 10% parsing     记录解析器选择 → 调 parser_router.parse()
   ├─ 30% chunking    存全文 text_content（供预览）+ chunk_parsed_document()
   ├─ 80% embedding   批量向量化 + Milvus upsert（每批 64）
-  ├─ 90% graph       若 GRAPH_ENABLED：双层图谱抽取入库
+  ├─ 90% graph       若 GRAPH_ENABLED：统一图谱抽取入库（全部文档走同一 LLM 路径）
   └─ 100% completed  前端 2s 轮询 GET /files 直到 status 非 processing
 ```
 
@@ -429,16 +429,13 @@ POST /bases/{kb_id}/upload → 202 + file_id（立刻返回）
 
 ## 9. 知识图谱子系统
 
-### 9.1 双层抽取（graph_service.py）
+### 9.1 统一抽取（graph_service.py）
 
-`extract_graph_from_chunks` **双层都执行、结果合并**（不是降级替换）：
-
-1. **LLM 语义抽取**（`_extract_graph_llm`，图谱可视化主体）：抽概念实体（person/organization/location/event/concept/method/artifact/data 8 类）+ 语义关系（属于/使用/导致/依赖…）。参考 LightRAG prompt 风格，强调命名一致性 + 输出语言跟随输入。并发控制 `GRAPH_LLM_CONCURRENCY=6`（asyncio.Semaphore + as_completed，**入库必须串行**——AsyncSession 非并发安全）
-2. **结构抽取**（保留给检索用）：法律文本走 `_extract_graph_rule_based`（正则抽「第X条」+章节，**description 含正文**——检索 `match_entities` 靠它命中正文）；其余走 `_extract_graph_generic`（jieba NER，词性映射排除 eng 词性避免英文停用词淹没）
+`extract_graph_from_chunks` 对所有文档一视同仁：不按内容判定领域，也不走规则/结构抽取分支，实体与关系全部来自 LLM 语义抽取（`_extract_graph_llm`）。抽概念实体（person/organization/location/event/concept/method/artifact/data 8 类）+ 语义关系（属于/使用/导致/依赖…）。参考 LightRAG prompt 风格，强调命名一致性 + 输出语言跟随输入。并发控制 `GRAPH_LLM_CONCURRENCY=6`（asyncio.Semaphore + as_completed，**入库必须串行**——AsyncSession 非并发安全）；每文件最多取前 `GRAPH_MAX_CHUNKS_PER_FILE=30` 个 chunk，单 chunk 失败跳过不阻塞上传。
 
 - **实体跨 chunk 去重按 `name`**（不是 `(name, type)`）：同名实体在不同 chunk 被抽成不同 type 时只保留第一个，否则 PG 同名多 type 实体会让前端 ECharts 渲染报 `dataIndex` 错误
-- 判定用 `_looks_like_legal_chunks`（前 10 chunk ≥3 个「第X条」）
 - 入库 PG `knowledge_entities` / `knowledge_relations` 表（kb_id 隔离）
+- 实体 identity = `(kb_id, source_file, name)`，同名跨文件各自成节点；`description` 用于 `match_entities` 的正文匹配
 
 ### 9.2 进程级缓存（graph_cache.py）
 
