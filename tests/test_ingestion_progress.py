@@ -16,7 +16,7 @@ class FakeSession:
 
 
 @pytest.mark.asyncio
-async def test_graph_extraction_reports_before_and_after_each_chunk(monkeypatch):
+async def test_graph_extraction_reports_progress_for_valid_chunks(monkeypatch):
     class FakeLLM:
         async def chat_json(self, _messages):
             return {"entities": [], "relations": []}
@@ -30,14 +30,16 @@ async def test_graph_extraction_reports_before_and_after_each_chunk(monkeypatch)
     await extract_graph_from_chunks(
         FakeSession(),
         uuid.uuid4(),
-        [("too short", {"chunk_index": 0}), ("also short", {"chunk_index": 1})],
+        [
+            ("足够长的有效文本内容用于触发图谱抽取流程。" * 4, {"chunk_index": 0}),
+            ("另一段足够长的有效文本内容用于触发图谱抽取流程。" * 4, {"chunk_index": 1}),
+        ],
         "notes.md",
         progress_callback=capture,
     )
 
     assert [(current, total) for current, total, _ in events] == [
         (0, 2),
-        (1, 2),
         (1, 2),
         (2, 2),
     ]

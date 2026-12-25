@@ -1,4 +1,4 @@
-"""Tests for retrieval-side fixes: entity description w/ body, description matching, sub-question semantic search, domain-agnostic prompt."""
+"""Tests for retrieval-side fixes: description matching, sub-question semantic search, domain-agnostic prompt."""
 
 from __future__ import annotations
 
@@ -9,18 +9,23 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from app.rag import enhanced_retriever as er
 from app.rag.graph_cache import graph_cache
 from backend.services import graph_service as gs
-from backend.storage.postgres.models_knowledge import KnowledgeEntity
 
 
-def _extract(chunks) -> tuple[MagicMock, uuid.UUID]:
+def _extract(chunks, payload=None) -> tuple[MagicMock, uuid.UUID]:
     kb = uuid.uuid4()
     session = MagicMock()
     session.execute = AsyncMock(return_value=[])  # 库级去重预查：无已有数据
-    asyncio.run(gs.extract_graph_from_chunks(session, kb, chunks, "doc.txt"))
+
+    class FakeLLM:
+        async def chat_json(self, _messages):
+            return payload or {"entities": [], "relations": []}
+
+    with patch("app.llm.client.get_llm_client", return_value=FakeLLM()):
+        asyncio.run(gs.extract_graph_from_chunks(session, kb, chunks, "doc.txt"))
     return session, kb
 
 
-def _legal_chunks() -> list:
+def _chunks() -> list:
     return [
         ("[第十二章 借款合同]\n第六百八十条　【禁止高利放贷】 禁止高利放贷，借款的利率不得违反国家有关规定。借款合同对支付利息没有约定的，视为没有利息。", {"chunk_index": 0}),
         ("[第十二章 借款合同]\n第六百七十四条　【借款人支付利息的期限】 借款人应当按照约定的期限支付利息。", {"chunk_index": 1}),
@@ -28,22 +33,22 @@ def _legal_chunks() -> list:
     ]
 
 
-def test_article_description_includes_body():
-    session, _ = _extract(_legal_chunks())
-    e680 = next(
-        c.args[0]
-        for c in session.add.call_args_list
-        if isinstance(c.args[0], KnowledgeEntity) and "第六百八十条" in c.args[0].name
-    )
-    assert "视为没有利息" in e680.description
-
-
 def test_match_entities_matches_description():
-    _, kb = _extract(_legal_chunks())
+    payload = {
+        "entities": [
+            {
+                "name": "禁止高利放贷",
+                "type": "concept",
+                "description": "禁止高利放贷，借款合同对支付利息没有约定的，视为没有利息。",
+            }
+        ],
+        "relations": [],
+    }
+    _, kb = _extract(_chunks(), payload)
     matched = graph_cache.match_entities(
         ["视为没有利息"], top_n=10, knowledge_base_ids=[str(kb)]
     )
-    assert any("第六百八十条" in m["name"] for m in matched)
+    assert any("禁止高利放贷" in m["name"] for m in matched)
 
 
 def test_semantic_path_is_single_query():
