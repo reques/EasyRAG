@@ -16,9 +16,9 @@
           <h2>评估基准</h2>
           <span class="ev-hint">把数据集、检索参数和语义指标保存为可复用配置</span>
         </div>
-        <button class="ev-btn-ghost" @click="loadBenchmarks" :disabled="loadingBenchmarks || !form.kbId">
-          <RefreshCw :size="14" :class="{ spin: loadingBenchmarks }" /> 刷新
-        </button>
+        <BaseButton @click="loadBenchmarks" :disabled="!form.kbId" :loading="loadingBenchmarks">
+          <template #icon><RefreshCw :size="14" /></template> 刷新
+        </BaseButton>
       </div>
       <div class="ev-benchmark-toolbar">
         <select v-model="benchmarkSel" :disabled="running || loadingBenchmarks || !benchmarks.length">
@@ -26,13 +26,12 @@
           <option v-for="b in benchmarks" :key="b.id" :value="b.id">{{ b.name }} · v{{ b.version }}</option>
         </select>
         <input v-model="benchmarkName" maxlength="80" placeholder="新基准名称" :disabled="running" />
-        <button class="ev-btn-primary" @click="createBenchmark" :disabled="running || !datasetSel || !form.kbId">
+        <BaseButton variant="primary" @click="createBenchmark" :disabled="running || !datasetSel || !form.kbId">
           <Plus :size="14" /> 保存为基准
-        </button>
-        <button class="ev-btn-ghost" @click="runBenchmark" :disabled="running || !benchmarkSel">
-          <LoaderCircle v-if="benchmarkRunning" :size="14" class="spin" />
-          <Play v-else :size="14" /> 运行基准
-        </button>
+        </BaseButton>
+        <BaseButton @click="runBenchmark" :disabled="running || !benchmarkSel" :loading="benchmarkRunning">
+          <template #icon><Play :size="14" /></template> 运行基准
+        </BaseButton>
       </div>
       <p v-if="benchmarkMessage" class="ev-hint">{{ benchmarkMessage }}</p>
       <div v-if="metricCatalog.length" class="ev-capability-row">
@@ -78,12 +77,12 @@
             </option>
           </select>
         </label>
-        <button class="ev-btn-ghost" @click="saveDataset" :disabled="running || !validCases || !form.kbId">
+        <BaseButton @click="saveDataset" :disabled="running || !validCases || !form.kbId">
           <Save :size="14" /> 保存当前用例为评测集
-        </button>
-        <button class="ev-btn-ghost" @click="triggerImport" :disabled="running || importing || !form.kbId" title="导入 JSON/CSV 格式的 Golden Set">
+        </BaseButton>
+        <BaseButton @click="triggerImport" :disabled="running || importing || !form.kbId" title="导入 JSON/CSV 格式的 Golden Set">
           <Upload :size="14" /> {{ importing ? '导入中…' : '导入评测集' }}
-        </button>
+        </BaseButton>
         <input ref="importFileInput" type="file" accept=".json,.csv" style="display: none" @change="onImportFileChosen" />
         <span v-if="datasetHint" class="ev-hint">{{ datasetHint }}</span>
       </div>
@@ -93,9 +92,9 @@
     <section class="ev-card">
       <div class="ev-card-head">
         <h2>测试用例</h2>
-        <button class="ev-btn-ghost" @click="addCase" :disabled="running || !form.kbId">
+        <BaseButton @click="addCase" :disabled="running || !form.kbId">
           <Plus :size="14" /> 添加用例
-        </button>
+        </BaseButton>
       </div>
 
       <div v-if="!form.kbId" class="ev-empty">请先选择知识库，再编辑用例</div>
@@ -125,17 +124,17 @@
               <span>负样本</span>
               <input type="checkbox" v-model="c.expect_miss" :disabled="running" />
             </label>
-            <button class="ev-btn-ghost" @click="loadCandidates(idx)" :disabled="running || !c.question.trim() || !c.expected_file_id">
+            <BaseButton @click="loadCandidates(idx)" :disabled="running || !c.question.trim() || !c.expected_file_id">
               <Search :size="14" /> 候选
-            </button>
-            <button class="ev-btn-ghost ev-btn-danger" @click="removeCase(idx)" :disabled="running">
+            </BaseButton>
+            <BaseButton variant="destructive" @click="removeCase(idx)" :disabled="running">
               <Trash2 :size="14" />
-            </button>
+            </BaseButton>
           </div>
           <div v-if="c.candidates !== null" class="ev-candidates">
             <div class="ev-candidates-head">
               <span>勾选真正回答该问题所需的 chunk 作为相关集（已选 {{ (c.expected_chunk_ids || []).length }} 条）</span>
-              <button class="ev-btn-ghost" @click="closeCandidates(idx)"><X :size="12" /> 关闭</button>
+              <BaseButton @click="closeCandidates(idx)"><X :size="12" /> 关闭</BaseButton>
             </div>
             <div class="ev-candidates-list">
               <label v-for="(cd, j) in c.candidates" :key="j" class="ev-cand-item">
@@ -150,11 +149,10 @@
       </div>
 
       <div v-if="form.kbId && cases.length" class="ev-run-bar">
-        <button class="ev-btn-primary" @click="run" :disabled="running || !validCases">
-          <LoaderCircle v-if="running" :size="15" class="spin" />
-          <Play v-else :size="15" />
+        <BaseButton variant="primary" @click="run" :disabled="!validCases" :loading="running">
+          <template #icon><Play :size="15" /></template>
           {{ running ? '评估运行中…' : '运行评估' }}
-        </button>
+        </BaseButton>
         <span v-if="runError" class="ev-error">{{ runError }}</span>
       </div>
     </section>
@@ -164,9 +162,9 @@
       <div class="ev-card-head">
         <h2>本次结果</h2>
         <div class="ev-head-actions">
-          <button v-if="result.id" class="ev-btn-ghost" @click="downloadReport(result.id)">
+          <BaseButton v-if="result.id" @click="downloadReport(result.id)">
             <Download :size="14" /> 下载报告
-          </button>
+          </BaseButton>
           <span v-if="result.created_at" class="ev-hint">{{ formatTime(result.created_at) }}</span>
         </div>
       </div>
@@ -268,9 +266,9 @@
     <section class="ev-card">
       <div class="ev-card-head">
         <h2>历史运行</h2>
-        <button class="ev-btn-ghost" @click="loadHistory" :disabled="loadingHistory">
-          <RefreshCw :size="14" :class="{ spin: loadingHistory }" /> 刷新
-        </button>
+        <BaseButton @click="loadHistory" :loading="loadingHistory">
+          <template #icon><RefreshCw :size="14" /></template> 刷新
+        </BaseButton>
       </div>
 
       <div v-if="history.length === 0" class="ev-empty">暂无评估记录</div>
@@ -300,7 +298,7 @@
               <td>{{ fmt(r.mrr) }}</td>
               <td><span class="ev-badge" :class="'is-' + historyRagasStatus(r)">{{ historyRagasStatus(r) }}</span></td>
               <td>{{ formatTime(r.created_at) }}</td>
-              <td><button class="ev-btn-ghost" @click="viewRun(r.id)"><Eye :size="14" /> 查看</button></td>
+              <td><BaseButton @click="viewRun(r.id)"><Eye :size="14" /> 查看</BaseButton></td>
             </tr>
           </tbody>
         </table>
@@ -314,8 +312,8 @@
           <div class="ev-modal-head">
             <h3>{{ detail.name }}</h3>
             <div class="ev-head-actions">
-              <button class="ev-btn-ghost" @click="downloadReport(detail.id)"><Download :size="14" /> 报告</button>
-              <button class="ev-btn-ghost" @click="detail = null"><X :size="16" /></button>
+              <BaseButton @click="downloadReport(detail.id)"><Download :size="14" /> 报告</BaseButton>
+              <BaseButton @click="detail = null"><X :size="16" /></BaseButton>
             </div>
           </div>
           <EvaluationObservability :value="detail.metrics?.observability" />
@@ -359,11 +357,14 @@
 </template>
 
 <script setup>
+import BaseButton from '../components/ui/BaseButton.vue'
 import { computed, onMounted, ref } from 'vue'
-import { Plus, Trash2, Play, LoaderCircle, RefreshCw, Eye, X, CircleAlert, Save, Search, Download, Upload } from 'lucide-vue-next'
+import { Plus, Trash2, Play, RefreshCw, Eye, X, CircleAlert, Save, Search, Download, Upload } from 'lucide-vue-next'
 import api from '../api'
 import EvaluationObservability from '../components/EvaluationObservability.vue'
 
+import { useTaskCenter } from '../composables/useTaskCenter'
+const tasks = useTaskCenter()
 const props = defineProps({
   kbId: { type: String, default: '' },
   kbName: { type: String, default: '' },
@@ -501,7 +502,8 @@ async function run() {
         expect_miss: !!c.expect_miss,
       })),
     }
-    const res = await api.post('/evaluation/runs', payload)
+    const res = await tasks.evaluate(form.value.kbId, form.value.name || 'RAG 评估', 'evaluation',
+      () => api.post('/evaluation/runs', payload))
     result.value = res
     await loadHistory()
   } catch (err) {
@@ -581,9 +583,10 @@ async function runBenchmark() {
   benchmarkRunning.value = true
   benchmarkMessage.value = ''
   try {
-    const runResult = await api.post(`/evaluation/benchmarks/${benchmarkSel.value}/runs`, {
+    const title = benchmarks.value.find(b => b.id === benchmarkSel.value)?.name || '基准评测'
+    const runResult = await tasks.evaluate(form.value.kbId, title, 'evaluation', () => api.post(`/evaluation/benchmarks/${benchmarkSel.value}/runs`, {
       name: form.value.name.trim() || undefined,
-    })
+    }))
     result.value = runResult
     benchmarkMessage.value = '基准运行完成，结果已更新'
     await loadHistory()
@@ -787,20 +790,6 @@ onMounted(async () => {
 .ev-case-row .ev-field { min-width: 150px; }
 .ev-case-row input { min-width: 120px; }
 .ev-run-bar { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
-.ev-btn-primary {
-  display: inline-flex; align-items: center; gap: 6px;
-  background: var(--gray-900); color: var(--gray-0);
-  border: none; border-radius: var(--radius-md);
-  padding: 9px 18px; font-size: 13px; font-weight: 600;
-}
-.ev-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-.ev-btn-ghost {
-  display: inline-flex; align-items: center; gap: 5px;
-  background: transparent; border: 1px solid var(--gray-200); border-radius: var(--radius-md);
-  padding: 6px 10px; font-size: 12px; color: var(--gray-700); cursor: pointer;
-}
-.ev-btn-ghost:hover { border-color: var(--gray-400); }
-.ev-btn-danger { color: var(--gray-700); border-color: transparent; }
 .ev-error { color: var(--color-error-700); font-size: 12px; }
 .ev-empty {
   padding: 22px; text-align: center; color: var(--gray-500);
@@ -894,10 +883,6 @@ onMounted(async () => {
 .ev-field select:focus { border-color: var(--main-400); background: var(--gray-0); box-shadow: 0 0 0 3px var(--main-50); }
 .ev-case-row { border-color: var(--gray-150); border-radius: 12px; background: var(--gray-10); }
 .ev-case-index { background: var(--main-50); color: var(--main-700); }
-.ev-btn-primary { min-height: 38px; padding-inline: 17px; border-radius: var(--radius-md); background: var(--main-color); box-shadow: var(--shadow-card); }
-.ev-btn-primary:hover:not(:disabled) { background: var(--gray-800); }
-.ev-btn-ghost { min-height: 34px; border-color: var(--gray-150); border-radius: 9px; background: var(--gray-0); }
-.ev-btn-ghost:hover { border-color: var(--main-200); background: var(--main-30); color: var(--main-700); }
 .ev-metric { border-color: var(--gray-150); border-radius: 11px; background: linear-gradient(145deg, var(--gray-0), var(--gray-25)); }
 .ev-metric strong { color: var(--gray-950); font-size: 22px; letter-spacing: -.03em; }
 .ev-badge.is-completed { background: var(--gray-1000); }
@@ -925,6 +910,5 @@ onMounted(async () => {
   .ev-case-index { grid-row: auto; margin: 0; }
   .ev-case-row .ev-field { min-width: 0; }
   .ev-dataset-bar { align-items: stretch; flex-direction: column; }
-  .ev-dataset-bar .ev-btn-ghost { justify-content: center; }
 }
 </style>

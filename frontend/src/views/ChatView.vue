@@ -1,7 +1,14 @@
 <template>
-  <div class="chat-view" :class="{ 'has-task-panel': panelOpen && !narrowScreen }">
+  <div class="chat-view" :class="{ 'has-task-panel': (panelOpen || sourcePreview) && !narrowScreen }">
     <!-- 消息区 -->
-    <div class="chat-main" :class="{ 'is-home': isHome }">
+    <div class="chat-main" @dragover="onFileDrag" @dragleave="onFileLeave" @drop="onFileDrop" :class="{ 'is-home': isHome }">
+      <Transition name="drop">
+        <div v-if="isOverDropZone" class="chat-drop" role="status">
+          <ImagePlus :size="32" />
+          <strong>{{ canAttach ? '松开以添加图片' : '当前无法添加图片' }}</strong>
+          <span v-if="canAttach">一次一张，最大 8 MB</span>
+        </div>
+      </Transition>
       <div class="session-toolbar">
         <label class="session-agent-picker"><Bot :size="15" /><select v-model="selectedAgentId" aria-label="选择智能体" :disabled="sending || historyLoading" @change="changeAgent"><option value="">自动选择智能体</option><optgroup label="主智能体"><option v-for="agent in agentOptions.filter(a => a.kind === 'main')" :key="agent.id" :value="agent.id" :disabled="!agent.enabled">{{ agent.name }}{{ agent.enabled ? '' : '（已停用）' }}</option></optgroup><optgroup label="试用子智能体"><option v-for="agent in agentOptions.filter(a => a.kind === 'subagent')" :key="agent.id" :value="agent.id" :disabled="!agent.enabled">{{ agent.name }}{{ agent.enabled ? '' : '（已停用）' }}</option></optgroup><option v-if="selectedAgentId && !selectedAgent" :value="selectedAgentId" disabled>智能体已移除</option></select><router-link to="/agents" title="管理智能体" aria-label="管理智能体"><Settings2 :size="14" /></router-link></label>
         <span v-if="agentLoadError" class="session-agent-error" role="alert">{{ agentLoadError }}</span>
@@ -10,11 +17,12 @@
           <ListChecks :size="16" /> <span>状态</span>
           <span v-if="sending" class="session-running-dot" aria-label="正在运行"></span>
         </button>
+        <TaskTrigger v-if="isHome && taskCenter" class="home-theme" />
         <ThemeSwitch v-if="isHome" class="home-theme" />
       </div>
     <!-- 消息列表 -->
-    <div class="chat-messages" ref="msgContainer" :class="{ 'is-empty': isHome }">
-      <div class="chat-column">
+    <div class="chat-messages" ref="msgContainer" @scroll.passive="onScroll" :class="{ 'is-empty': isHome }">
+      <div class="chat-column" ref="messageColumn">
         <div v-if="historyLoading && !messages.length" class="chat-loading" role="status"><LoaderCircle class="spin" :size="18" /> 正在加载会话…</div>
         <div v-else-if="isHome" class="home-intro">
           <span class="home-symbol"><Layers3 :size="24" /></span>
@@ -44,13 +52,8 @@
               <pre v-if="msg.expanded" class="context-compact-body">{{ msg.content }}</pre>
             </div>
           </div>
-          <!-- 渲染防护：① 非法条目（无 role 的幽灵/数组空洞）不渲染；
-               ② content 为空且无 error/stopped 的 assistant 消息一律不渲染，
-               唯一例外是正在流式输出的本轮占位（sending 且为最后一条）——
-               没有这条防护时空占位会以「进度条+模型标签、正文空白」的形态
-               残留在列表里（历史脏数据/切换竞态都可能产生）。 -->
           <div
-            v-else-if="msg && (msg.role === 'user' || msg.role === 'assistant') && !(msg.role === 'assistant' && !msg.content && !msg.error && !msg.stopped && !(sending && i === messages.length - 1))"
+            v-else-if="isVisibleMessage(msg, i)"
             :class="['message', msg.role, { 'msg-enter': msg.enter }]"
           >
           <!-- 用户消息时间: 显示在气泡外上方, 左对齐时间标签, 不放进气泡里 -->
@@ -67,6 +70,8 @@
               :sources="msg.sources"
               :elapsed="msg.stepsLoading ? Math.max(0, (statusNow - runStartedAt) / 1000) : msg.meta?.elapsed"
               :running="msg.stepsLoading"
+              :reading="!following"
+              @inspect="inspectStep"
               :error="msg.error || ''"
               :stopped="!!msg.stopped"
               :stream-id="msg.meta?.streamId || ''"
@@ -78,6 +83,8 @@
               :items="msg.workItems || []"
               :summaries="msg.progressSummaries"
               :running="msg.stepsLoading"
+              :reading="!following"
+              @inspect="inspectStep"
               :error="msg.error || ''"
               :stopped="!!msg.stopped"
             />
@@ -93,7 +100,8 @@
             <div v-if="msg.stopped" class="message-stopped-note">
               <Square :size="11" /> 已停止生成 · 提问与执行记录已保留
             </div>
-            <div class="message-text" v-html="renderContent(msg.content)"></div>
+            <MessageContent :text="msg.content" :sources="msg.sources"
+              @preview="openSource" @sources="showAnswerSources(msg.uid)" />
             <button
               v-if="msg.role === 'assistant' && msg.recoverable && i === messages.length - 1 && conversationId && !sending"
               type="button"
@@ -115,6 +123,10 @@
               title="在状态栏查看来源" @click="showAnswerSources(msg.uid)"
             >
               <BookOpen :size="13" /> {{ msg.sources.length }}
+            </button>
+            <button v-if="msg.role === 'assistant' && conversationId && msg.content && !msg.streaming && !msg.stepsLoading && !msg.error && !msg.stopped"
+              type="button" class="message-copy-btn save-fact" title="保存到记忆" @click="prepareFact(msg)">
+              <BookmarkPlus :size="13" /> 记忆
             </button>
             <MessageFeedback v-if="msg.role === 'assistant' && msg.messageId && !msg.streaming" :message-id="msg.messageId" />
             <button
@@ -151,8 +163,13 @@
 
     <!-- 输入区：空状态时位于快捷入口上方，有消息后固定底部 -->
     <div class="chat-input" :class="{ 'chat-input--center': isHome }">
-      <div class="chat-input-inner">
-        <div v-if="selectedSkills.length" class="selected-skill-row">
+      <Transition name="latest">
+        <button v-if="!following && messages.length" type="button" class="jump-latest" @click="jumpToLatest">
+          <ArrowDown :size="15" /> 回到最新消息
+        </button>
+      </Transition>
+      <div ref="composer" class="chat-input-inner">
+        <TransitionGroup name="skill-chip" tag="div" class="selected-skill-row">
           <span v-for="skill in selectedSkills" :key="skill.id" class="selected-skill-chip">
             <WandSparkles :size="12" />
             {{ skill.name }}
@@ -160,15 +177,15 @@
               <X :size="12" />
             </button>
           </span>
-        </div>
+        </TransitionGroup>
         <!-- 待发送图片预览 -->
         <div v-if="attachedImage" class="image-attach-preview">
           <img :src="attachedImage" alt="待发送图片" />
-          <button type="button" class="image-attach-remove" title="移除图片" @click="removeImage">
+          <button type="button" class="image-attach-remove" aria-label="移除图片" title="移除图片" @click="removeImage">
             <X :size="14" />
           </button>
         </div>
-        <div v-if="imageError" class="image-attach-error">{{ imageError }}</div>
+        <div v-if="imageError" class="image-attach-error" role="alert">{{ imageError }}</div>
         <div v-if="compactError" class="image-attach-error">{{ compactError }}</div>
         <div v-if="showCompactHint" class="compact-hint-row">
           <Minimize2 :size="12" />
@@ -184,15 +201,19 @@
           <LoaderCircle :size="12" class="spin" />
           <span>正在压缩上下文窗口…</span>
         </div>
+        <ComposerPicker ref="picker" :skills="skillOptions" @choose="chooseContext" />
         <textarea
           v-model="input"
-          @keydown.enter="onMessageEnter"
+          @keydown="onComposerKey"
+          @blur="picker?.close()"
+          @click="picker?.close()"
+          @compositionend="updatePicker"
           @paste="onPaste"
-          placeholder="提一个问题，或从知识库中查找资料…"
+          placeholder="输入问题，@ 引用资料或记忆，/ 选择技能"
           aria-label="消息内容"
           rows="1"
           ref="inputEl"
-          @input="autoResize"
+          @input="autoResize(); updatePicker($event)"
         ></textarea>
         <input
           ref="fileInput"
@@ -209,7 +230,7 @@
               class="image-attach-btn"
               aria-label="添加图片"
               :class="{ active: attachedImage }"
-              :disabled="sending"
+              :disabled="!canAttach"
               @click="fileInput?.click()"
               :title="attachedImage ? '已添加图片，点击可替换' : '粘贴或上传图片（模型支持时直接理解，否则自动 OCR 识别文字）'"
             >
@@ -385,11 +406,14 @@
             </div>
           </div>
             <!-- 生成中显示"停止"按钮：终止当前对话轮（被终止的一轮不保存到记录） -->
-            <button v-if="sending" type="button" class="btn-send btn-stop" @click="stopGeneration" title="停止生成">
-              <Square :size="16" />
-            </button>
-            <button v-else @click="send" :disabled="!input.trim() || sending || historyLoading || !!chatStore.activeConversation?.archived_at || !selectedModelId" class="btn-send" title="发送">
-              <ArrowUp :size="20" />
+            <button type="button" class="btn-send" :class="{ 'btn-stop': sending }"
+              :disabled="!sending && (!input.trim() || readingImage || historyLoading || !!chatStore.activeConversation?.archived_at || !selectedModelId)"
+              :title="sending ? '停止生成' : '发送'" :aria-label="sending ? '停止生成' : '发送'"
+              @click="sending ? stopGeneration() : send()">
+              <Transition name="send-icon">
+                <Square v-if="sending" key="stop" :size="15" />
+                <ArrowUp v-else key="send" :size="20" />
+              </Transition>
             </button>
           </div>
         </div>
@@ -399,19 +423,19 @@
     </div><!-- /.chat-main -->
 
     <!-- 多智能体状态工作台：计划与 Agent 分层展示，过程产出默认折叠。 -->
-    <button v-if="panelOpen && narrowScreen" class="status-panel-backdrop" aria-label="关闭状态面板" tabindex="-1" @click="closeStatusPanel"></button>
+    <button v-if="(panelOpen || sourcePreview) && narrowScreen" class="status-panel-backdrop" :aria-label="sourcePreview ? '关闭引用原文' : '关闭状态面板'" tabindex="-1" @click="closeStatusPanel"></button>
     <Transition name="task-panel-drawer">
       <aside
-        v-if="panelOpen"
+        v-if="panelOpen || sourcePreview"
         class="task-panel"
         id="session-status-panel"
         ref="statusPanelEl"
         :role="narrowScreen ? 'dialog' : 'complementary'"
         :aria-modal="narrowScreen || undefined"
-        aria-label="会话状态"
+        :aria-label="sourcePreview ? '引用原文' : '会话状态'"
         tabindex="-1"
         @keydown="handleStatusPanelKeydown"
-        :class="{ 'is-resizing': panelResizing }"
+        :class="{ 'is-resizing': panelResizing, 'is-source': sourcePreview }"
         :style="{ width: taskPanelWidth + 'px' }"
       >
       <div
@@ -419,6 +443,12 @@
         title="拖动调整状态栏宽度"
         @pointerdown="startTaskPanelResize"
       ></div>
+      <KnowledgeFilePreview v-if="sourcePreview" inline :key="sourcePreview.chunk_id || sourcePreview.file_id + sourcePreview.citation"
+        :kb-id="sourcePreview.knowledge_base_id" :file-id="sourcePreview.file_id" :filename="sourcePreview.title"
+        :page="sourcePreview.page_start" :excerpt="sourcePreview.excerpt"
+        :disabled="sending || historyLoading || !!chatStore.activeConversation?.archived_at"
+        @close="closeSource" @ask="askSource" />
+      <template v-else>
       <div class="task-panel-header">
         <div>
           <span class="task-panel-title">
@@ -444,7 +474,7 @@
       <SessionSources
         v-if="sourceTurns.length" ref="sourcesEl"
         v-model="sourceTurnId" :turns="sourceTurns"
-        @preview="sourcePreview = $event"
+        @preview="openSource"
       />
       <section class="session-status-card">
         <div class="session-card-heading"><span>最近一次调用 · 上下文</span><strong>{{ contextPct === null ? '—' : contextPct.toFixed(1) + '%' }}</strong></div>
@@ -544,7 +574,7 @@
               </div>
               <div v-if="t.output" class="agent-output">
                 <span class="agent-output-label">子任务产出</span>
-                <div class="agent-output-content" v-html="renderContent(t.output)"></div>
+                <MessageContent class="agent-output-content" :text="t.output" />
               </div>
               <div v-else-if="t.status === 'running'" class="agent-waiting">正在执行并回传结果…</div>
               <div v-else-if="t.status === 'cancelled'" class="agent-waiting">已停止</div>
@@ -555,6 +585,7 @@
           </article>
         </div>
       </section>
+      </template>
       </aside>
     </Transition>
 
@@ -638,37 +669,51 @@
 
               <div v-if="skillConfigError" class="model-config-error">{{ skillConfigError }}</div>
               <div class="modal-actions">
-                <button type="button" class="btn-secondary" @click="closeSkillConfigModal">关闭</button>
-                <button v-if="skillFormReadOnly" type="button" class="btn-primary-sm" @click="duplicateBuiltinSkill">复制为自定义</button>
-                <button v-else type="submit" class="btn-primary-sm" :disabled="savingCustomSkill">
+                <BaseButton @click="closeSkillConfigModal">关闭</BaseButton>
+                <BaseButton v-if="skillFormReadOnly" variant="primary" @click="duplicateBuiltinSkill">复制为自定义</BaseButton>
+                <BaseButton v-else type="submit" variant="primary" :loading="savingCustomSkill">
                   {{ savingCustomSkill ? '保存中…' : (editingSkillId ? '保存修改' : '创建 Skill') }}
-                </button>
+                </BaseButton>
               </div>
             </form>
           </div>
         </div>
       </div>
     </Teleport>
-    <KnowledgeFilePreview
-      v-if="sourcePreview"
-      :kb-id="sourcePreview.knowledge_base_id"
-      :file-id="sourcePreview.file_id"
-      :filename="sourcePreview.title"
-      :page="sourcePreview.page_start"
-      @close="sourcePreview = null"
-    />
+    <BaseDialog v-if="factDraft" title="保存到记忆" :icon="BookmarkPlus" :locked="savingFact" @cancel="factDraft = null">
+      <template #description>提炼成一条长期有效的事实或偏好，后续对话可以使用。</template>
+      <label class="fact-editor">记忆内容
+        <textarea v-model="factDraft.text" autofocus rows="6" maxlength="500" :disabled="savingFact" />
+        <small>{{ factDraft.truncated ? '回答较长，已截取前 500 字，请编辑后保存。' : '' }} {{ factDraft.text.length }}/500</small>
+      </label>
+      <p v-if="factError" role="alert">{{ factError }}</p>
+      <template #actions>
+        <BaseButton :disabled="savingFact" @click="factDraft = null">取消</BaseButton>
+        <BaseButton variant="primary" :loading="savingFact" :disabled="!factDraft.text.trim()" @click="saveFact">保存记忆</BaseButton>
+      </template>
+    </BaseDialog>
     <ArtifactPreview v-if="previewArtifact" :artifact="previewArtifact" @close="previewArtifact = null" @download="downloadFile" />
   </div>
 </template>
 
 <script setup>
+import BaseButton from '../components/ui/BaseButton.vue'
+import { usePreferredReducedMotion, useResizeObserver } from '@vueuse/core'
+import { useSmartScroll } from '../composables/useSmartScroll'
 import { inject, ref, reactive, computed, watch, nextTick, onActivated, onMounted, onUnmounted } from 'vue'
+import { buildTraceRows, traceRowStatus } from '../utils/agent-trace.js'
 import { appendWorkArtifact, buildHistoryWorkItems } from '../utils/work-progress.js'
 import { interruptTasks, latestContextUsage, mergeTasks, messageUsage, sessionUsage, shouldAutoOpen, statusArtifacts, sourceHistory } from '../utils/session-status.js'
 import { useRouter, useRoute } from 'vue-router'
 import { useChatStore } from '../stores/chat'
-import { marked } from 'marked'
+import ComposerPicker from '../components/ComposerPicker.vue'
+import MessageContent from '../components/MessageContent.vue'
+import BaseDialog from '../components/ui/BaseDialog.vue'
+import { notifyKey } from '../composables/useToasts'
+import { BookmarkPlus } from 'lucide-vue-next'
 import {
+  ArrowDown,
+  ImagePlus,
   ArrowUp,
   Bot,
   BookOpen,
@@ -691,10 +736,13 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  Trash2,
   WandSparkles,
   X,
 } from 'lucide-vue-next'
 import api from '../api'
+import { useTaskCenter } from '../composables/useTaskCenter'
+import TaskTrigger from '../components/TaskTrigger.vue'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
 import ChatHome from '../components/ChatHome.vue'
 import KnowledgeScope from '../components/KnowledgeScope.vue'
@@ -709,20 +757,6 @@ import SessionSources from '../components/SessionSources.vue'
 import KnowledgeFilePreview from '../components/KnowledgeFilePreview.vue'
 import ArtifactPreview from '../components/ArtifactPreview.vue'
 import { artifactRoute } from '../utils/artifact-preview.js'
-
-// Render LLM markdown (bold, lists, links) to HTML. Links get target=_blank
-// and rel=noopener so external sources open safely in a new tab.
-marked.setOptions({ breaks: true, gfm: true })
-
-function renderContent(text) {
-  if (!text) return ''
-  const html = marked.parse(text)
-  // Only allow http/https links to open externally; force safe attrs.
-  return html.replace(
-    /<a\s+href="(https?:\/\/[^"]+)"([^>]*)>/g,
-    '<a href="$1" target="_blank" rel="noopener noreferrer"$2>'
-  )
-}
 
 // 意图 → 中文展示名（与后端 intent_done 步骤文案保持一致）
 const INTENT_LABELS = {
@@ -752,17 +786,84 @@ function modeLabel(mode) {
 const chatStore = useChatStore()
 const router = useRouter()
 const route = useRoute()
+const taskCenter = useTaskCenter()
 const knowledgeScope = ref({ mode: 'auto' })
 const messages = ref([])
 
+// Discard empty placeholders, but keep failures even when no answer token arrived.
+function isVisibleMessage(msg, index) {
+  if (msg?.role !== 'assistant') return msg?.role === 'user'
+  if (msg.content || msg.error || msg.stopped || (sending.value && index === messages.value.length - 1)) return true
+  return msg.workItems?.some(item => item.is_error) || buildTraceRows(msg.traceEvents).some(row => traceRowStatus(row) === 'error')
+}
+
 const sourcePreview = ref(null)
+const notify = inject(notifyKey, () => {})
+const factDraft = ref(null)
+const savingFact = ref(false)
+const factError = ref('')
+function prepareFact(msg) {
+  factError.value = ''
+  factDraft.value = { text: msg.content.slice(0, 500), truncated: msg.content.length > 500, source: conversationId.value }
+}
+async function saveFact() {
+  const draft = factDraft.value
+  if (!draft?.text.trim() || savingFact.value) return
+  savingFact.value = true
+  factError.value = ''
+  try {
+    await api.post('/memory/facts', { fact: draft.text.trim(), source_conversation_id: draft.source })
+    if (factDraft.value === draft) {
+      factDraft.value = null
+      notify('已保存到长期记忆。')
+    }
+  } catch (err) {
+    const detail = err.response?.data?.detail
+    factError.value = err.response?.status === 405 ? '当前后端尚未启用手动保存记忆，请更新后端后重试。'
+      : typeof detail === 'string' ? detail : '保存失败，请稍后重试。'
+  } finally { savingFact.value = false }
+}
+
+let sourceTrigger
+async function openSource(source) {
+  if (!sourcePreview.value) sourceTrigger = document.activeElement
+  sourcePreview.value = source
+  await nextTick()
+  statusPanelEl.value?.querySelector('.preview-header [autofocus]')?.focus({ preventScroll: true })
+}
+async function closeSource() {
+  sourcePreview.value = null
+  await nextTick()
+  if (sourceTrigger?.isConnected) sourceTrigger.focus({ preventScroll: true })
+  else if (panelOpen.value) sourcesEl.value?.reveal()
+  else statusToggleEl.value?.focus({ preventScroll: true })
+  sourceTrigger = null
+}
+function askSource({ fileId, prompt }) {
+  applyQuestion({ baseId: sourcePreview.value.knowledge_base_id, fileId, prompt })
+  sourcePreview.value = null
+  sourceTrigger = null
+  if (narrowScreen.value) panelOpen.value = false
+}
+function applyQuestion({ baseId, fileId, prompt }) {
+  knowledgeScope.value = { mode: 'selected', base_id: baseId, file_id: fileId || null }
+  if (prompt) input.value = input.value ? input.value + '\n\n' + prompt : prompt
+  nextTick(() => { autoResize(false); inputEl.value?.focus() })
+}
+function consumeQuestion() {
+  const draft = chatStore.draft
+  if (!draft?.question) return
+  applyQuestion(draft.question)
+  delete draft.question
+}
 
 const input = ref('')
 const sending = ref(false)
 const historyLoading = ref(false)
 const isHome = computed(() => !messages.value.length && !sending.value && !historyLoading.value)
 
-function useStarter(prompt) {
+function useStarter({ id, prompt }) {
+  if (id === 'research' && !deepResearch.value) toggleDeepResearch()
   input.value = prompt
   nextTick(() => { autoResize(); inputEl.value?.focus() })
 }
@@ -784,6 +885,11 @@ const hasVisibleUnfinishedTurn = computed(() => (
 ))
 const msgContainer = ref(null)
 const inputEl = ref(null)
+const picker = ref(null)
+const composer = ref(null)
+const messageColumn = ref(null)
+const reducedMotion = usePreferredReducedMotion()
+const { following, onScroll, jumpToLatest, inspectStep } = useSmartScroll(msgContainer, messageColumn, sourcePreview)
 const copiedMessageIndex = ref(null)
 let copyFeedbackTimer = null
 
@@ -793,8 +899,32 @@ const imageError = ref('')
 const fileInput = ref(null)
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024  // 8MB 上限，避免请求体过大
 
+const readingImage = ref(false)
+const canAttach = computed(() => !sending.value && !historyLoading.value && !chatStore.activeConversation?.archived_at)
+let imageReader = null
+const isOverDropZone = ref(false)
+function onFileDrag(event) {
+  if (!event.dataTransfer.types.includes('Files')) return
+  event.preventDefault()
+  event.dataTransfer.dropEffect = canAttach.value ? 'copy' : 'none'
+  isOverDropZone.value = true
+}
+function onFileLeave(event) {
+  if (!event.currentTarget.contains(event.relatedTarget)) isOverDropZone.value = false
+}
+function onFileDrop(event) {
+  isOverDropZone.value = false
+  if (!event.dataTransfer.types.includes('Files')) return
+  event.preventDefault()
+  const files = event.dataTransfer.files
+  if (!canAttach.value || !files.length) return
+  if (files.length > 1) { imageError.value = '每次只能添加一张图片'; return }
+  _readImageFile(files[0])
+  inputEl.value?.focus()
+}
+
 function _readImageFile(file) {
-  if (!file) return
+  if (!file || !canAttach.value) return
   imageError.value = ''
   if (!file.type.startsWith('image/')) {
     imageError.value = '请选择图片文件'
@@ -804,7 +934,11 @@ function _readImageFile(file) {
     imageError.value = '图片不能超过 8MB'
     return
   }
+  imageReader?.abort()
   const reader = new FileReader()
+  imageReader = reader
+  readingImage.value = true
+  reader.onloadend = () => { readingImage.value = false; imageReader = null }
   reader.onload = () => { attachedImage.value = reader.result }
   reader.onerror = () => { imageError.value = '图片读取失败' }
   reader.readAsDataURL(file)
@@ -829,6 +963,7 @@ function onFilePicked(event) {
 }
 
 function removeImage() {
+  imageReader?.abort()
   attachedImage.value = null
   imageError.value = ''
 }
@@ -1291,6 +1426,7 @@ const sourceTurnId = ref(null)
 watch(() => sourceTurns.value[0]?.uid, () => { sourceTurnId.value = null })
 
 async function showAnswerSources(uid) {
+  sourcePreview.value = null
   sourceTurnId.value = uid
   panelOpen.value = true
   await nextTick()
@@ -1305,6 +1441,7 @@ function savePanelPreference() {
   localStorage.setItem(PANEL_PREF_KEY, JSON.stringify({ visible: panelOpen.value, pinned: panelPinned.value }))
 }
 function closeStatusPanel() {
+  if (sourcePreview.value) { closeSource(); return }
   panelOpen.value = false
   panelPinned.value = false
   dismissedThisRun.value = true
@@ -1312,6 +1449,7 @@ function closeStatusPanel() {
   nextTick(() => statusToggleEl.value?.focus())
 }
 function toggleStatusPanel() {
+  if (sourcePreview.value) { sourcePreview.value = null; panelOpen.value = true; return }
   if (panelOpen.value) closeStatusPanel()
   else { panelOpen.value = true; savePanelPreference() }
 }
@@ -1329,7 +1467,7 @@ watch([panelOpen, narrowScreen], ([open, narrow]) => {
 function handleStatusPanelKeydown(event) {
   if (event.key === 'Escape') { event.preventDefault(); closeStatusPanel(); return }
   if (!narrowScreen.value || event.key !== 'Tab') return
-  const nodes = [...statusPanelEl.value.querySelectorAll('button, select, a[href], summary, [tabindex="0"]')].filter(el => el.getClientRects().length)
+  const nodes = [...statusPanelEl.value.querySelectorAll('button, select, a[href], summary, [tabindex="0"]')].filter(el => !el.disabled && el.getClientRects().length)
   const first = nodes[0], last = nodes[nodes.length - 1]
   if (event.shiftKey && (document.activeElement === first || document.activeElement === statusPanelEl.value)) { event.preventDefault(); last?.focus() }
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
@@ -1478,26 +1616,48 @@ const lastAssistantHasContent = computed(() => {
 
 const lastAssistantHasProgress = computed(() => {
   const last = messages.value[messages.value.length - 1]
-  return !!(last && last.role === 'assistant' && (last.progressSummaries?.length || last.workItems?.length))
+  return !!(last && last.role === 'assistant' && (last.traceEvents?.length || last.progressSummaries?.length || last.workItems?.length))
 })
 
-function scrollBottom() {
+function animateFirstSend(before) {
+  const el = composer.value
+  if (!before || !el?.isConnected || reducedMotion.value === 'reduce') return
   nextTick(() => {
-    if (msgContainer.value && !sourcePreview.value) {
-      msgContainer.value.scrollTop = msgContainer.value.scrollHeight
-    }
+    if (isHome.value || !el.isConnected) return
+    const after = el.getBoundingClientRect()
+    const style = getComputedStyle(el)
+    const offset = 'translate(' + (before.left - after.left) + 'px, ' + (before.top - after.top) + 'px)'
+    el.animate([{ transform: offset }, { transform: 'none' }], {
+      duration: parseFloat(style.getPropertyValue('--motion-slow')),
+      easing: style.getPropertyValue('--ease-out').trim(),
+    })
   })
 }
 
-// 输入框随内容自动撑高（超单行时），上限由 CSS max-height 控制
-function autoResize() {
+let resizeAnimation
+let inputWidth = 0
+useResizeObserver(inputEl, ([entry]) => {
+  if (!entry.contentRect.width || entry.contentRect.width === inputWidth) return
+  inputWidth = entry.contentRect.width
+  autoResize(false)
+})
+function autoResize(animate = true) {
   const el = inputEl.value
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.height = `${el.scrollHeight}px`
+  if (!el?.clientWidth) return
+  const from = el.offsetHeight
+  const top = el.scrollTop
+  resetInputHeight()
+  el.style.height = el.scrollHeight + 'px'
+  const to = el.offsetHeight
+  if (animate && from !== to && reducedMotion.value !== 'reduce') {
+    resizeAnimation = el.animate([{ height: from + 'px' }, { height: to + 'px' }], {
+      duration: parseFloat(getComputedStyle(el).getPropertyValue('--motion-fast')), easing: 'ease-out',
+    })
+  }
+  el.scrollTop = top
 }
-
 function resetInputHeight() {
+  resizeAnimation?.cancel()
   if (inputEl.value) inputEl.value.style.height = 'auto'
 }
 
@@ -1530,6 +1690,11 @@ watch(() => [chatStore.activeConversationId, chatStore.newConversationVersion], 
   // The response handshake selects this very conversation in the sidebar.
   // It must not replace its own live placeholder with a history reload.
   if (currentAbort && newId === conversationId.value && version === oldVersion) return
+  jumpToLatest()
+  picker.value?.close()
+  isOverDropZone.value = false
+  removeImage()
+  resetInputHeight()
   const load = ++conversationLoad
   currentAbort?.abort()
   currentAbort = null
@@ -1547,6 +1712,8 @@ watch(() => [chatStore.activeConversationId, chatStore.newConversationVersion], 
   generatedFiles.value = []
   previewArtifact.value = null
   sourcePreview.value = null
+  factDraft.value = null
+  sourceTrigger = null
   artifactError.value = ''
   void loadFiles(newId)
   messages.value = []
@@ -1654,15 +1821,48 @@ watch(() => [chatStore.activeConversationId, chatStore.newConversationVersion], 
           void send({ attach: stream })
         }
       } catch { /* History remains available if execution discovery is unavailable. */ }
-      scrollBottom()
     } catch { /* 保留会话选择，允许刷新重试 */ }
     finally { if (load === conversationLoad) historyLoading.value = false }
   }
-  nextTick(() => inputEl.value?.focus())
+  nextTick(() => {
+    if (load === conversationLoad && !document.querySelector('dialog[open], [aria-modal="true"]')) inputEl.value?.focus({ preventScroll: true })
+  })
 }, { immediate: true })
 
+function updatePicker(event) {
+  if (!sending.value && !historyLoading.value && !event.isComposing) picker.value?.update(event.target)
+}
+function onComposerKey(event) {
+  picker.value?.keydown(event)
+  if (event.key === 'Enter' && !event.defaultPrevented) onMessageEnter(event)
+}
+function chooseContext(item, length) {
+  const end = inputEl.value.selectionStart
+  const start = end - length
+  let insert = ''
+  if (item.kind === 'base' || item.kind === 'file') {
+    knowledgeScope.value = item.kind === 'base' ? { mode: 'selected', base_id: item.id }
+      : { mode: 'selected', base_id: item.baseId, file_id: item.id }
+  } else if (item.kind === 'memory') insert = item.name + '\n'
+  else if (item.kind === 'research' && !deepResearch.value) toggleDeepResearch()
+  else if (item.kind === 'compact') insert = '/compact '
+  else if (item.kind === 'skill' && !selectedSkillIds.value.includes(item.id)) {
+    if (selectedSkillIds.value.length >= maxSelectedSkills.value) {
+      notify('已达到本次对话的技能上限。', 'info')
+      return
+    }
+    toggleSkill(item)
+  }
+  input.value = input.value.slice(0, start) + insert + input.value.slice(end)
+  nextTick(() => {
+    autoResize()
+    inputEl.value?.focus()
+    inputEl.value?.setSelectionRange(start + insert.length, start + insert.length)
+  })
+}
+
 function onMessageEnter(event) {
-  if (event.isComposing || event.shiftKey || event.altKey) return
+  if (event.isComposing || event.keyCode === 229 || event.shiftKey || event.altKey) return
   const modifier = localStorage.getItem('easyrag.sendKey') === 'modifier'
   if (modifier !== (event.ctrlKey || event.metaKey)) return
   event.preventDefault()
@@ -1671,7 +1871,7 @@ function onMessageEnter(event) {
 
 async function send(options = {}) {
   const attachedStream = options?.attach || null
-  if (historyLoading.value && !attachedStream) return
+  if (sending.value || (!attachedStream && (readingImage.value || historyLoading.value))) return
   if (chatStore.activeConversation?.archived_at) return
   const resumeCheckpoint = options?.resume === true || !!attachedStream
   // 斜杠命令：/compact [保留轮数] 压缩上下文窗口（不产生对话轮次、不走流式）
@@ -1689,13 +1889,17 @@ async function send(options = {}) {
     ? (lastMessage?.role === 'user' ? lastMessage : messages.value[messages.value.length - 2])
     : null
   const text = resumeCheckpoint ? (resumeUser?.content || '').trim() : input.value.trim()
-  if (!text || sending.value) return
+  if (!text || (!resumeCheckpoint && !selectedModelId.value)) return
   if (!resumeCheckpoint && selectedAgentId.value && (!selectedAgent.value || !selectedAgent.value.enabled)) {
     agentLoadError.value = '所选智能体已移除或停用，请重新选择'
     return
   }
+  const initialBounds = isHome.value ? composer.value?.getBoundingClientRect() : null
+  if (!attachedStream) jumpToLatest()
   const requestWorkspaceId = conversationId.value ? null : chatStore.activeWorkspaceId
   const requestOwner = chatStore.owner
+  const jobTitle = (deepResearch.value ? '深度研究' : '智能对话') + ' · ' + (chatStore.activeConversation?.title || text.slice(0, 40))
+  let agentJob
   if (chatStore.draft) chatStore.draft.has_content = true
   const requestSkills = resumeCheckpoint
     ? (resumeUser?.skills || [])
@@ -1758,7 +1962,7 @@ async function send(options = {}) {
   // messages，msgIndex 随之失效——按索引写会污染别的会话的消息、甚至凭空
   // 造出无 role/content 的幽灵条目。之后所有写入前先确认占位仍在列表中。
   const asstUid = messages.value[msgIndex].uid
-  scrollBottom()
+  animateFirstSend(initialBounds)
 
   let gotError = ''
   // 重置当前轮次的状态缓冲 + 任务面板
@@ -1786,9 +1990,15 @@ async function send(options = {}) {
       knowledge_scope: knowledgeScope.value,
       image: attachedImage.value || undefined,
     }
+    if (!resumeCheckpoint) removeImage()
     await api.streamChat(streamUrl, requestBody, (ev) => {
       // 占位消息已不在列表（会话已切换/历史已重载）→ 本轮事件全部丢弃
       if (currentAbort !== controller || !messages.value.some(x => x.uid === asstUid)) return
+      if (agentJob?.state === 'running') {
+        if (ev.type === 'done') taskCenter.finish(agentJob, 'done', '回答已生成')
+        if (ev.type === 'cancelled') taskCenter.finish(agentJob, 'stopped', '已停止')
+        if (ev.type === 'error') taskCenter.finish(agentJob, 'failed', '生成失败，请返回会话重试')
+      }
       if (ev.type === 'conversation_id') {
         conversationId.value = ev.conversation_id
         const m = messages.value[msgIndex]
@@ -1822,7 +2032,6 @@ async function send(options = {}) {
             ...(event.metadata?.context_usage ? { contextUsage: event.metadata.context_usage } : {}),
           } }
           if (['task_start', 'spawn_start'].includes(event.metadata?.stage)) autoOpenStatusPanel(true)
-          scrollBottom()
         }
       } else if (ev.type === 'sub_tasks') {
         taskPanel.value = {
@@ -1848,7 +2057,6 @@ async function send(options = {}) {
             created_at: ev.created_at || Date.now(),
           })
           messages.value[msgIndex] = { ...pm, progressSummaries: list }
-          scrollBottom()
         }
       } else if (ev.type === 'status') {
         // 状态事件：落到当前 assistant 消息的 steps（随消息保留）
@@ -1866,7 +2074,6 @@ async function send(options = {}) {
           setTaskStatus(ev.task_id, 'running')
           autoOpenStatusPanel(true)
         }
-        scrollBottom()
       } else if (ev.type === 'worker_output') {
         taskPanel.value.tasks = mergeTasks(taskPanel.value.tasks, [{ task_id: ev.task_id, worker_hint: ev.worker }])
         autoOpenStatusPanel(true)
@@ -1895,7 +2102,6 @@ async function send(options = {}) {
             artifacts: [...(wm.artifacts || []), workerArt],
             workItems: [...(wm.workItems || []), { t: 'artifact', wid: `w${++_workWid}`, ...workerArt }],
           }
-          scrollBottom()
         }
       } else if (ev.type === 'artifact') {
         // 行动说明和工具观察保留顺序；同一摘要按 id 合并，即使中途穿插状态事件。
@@ -1907,7 +2113,6 @@ async function send(options = {}) {
           if (ev.streaming !== false && ev.content) {
             cm.content += ev.content
             messages.value[msgIndex] = { ...cm }
-            scrollBottom()
           }
           return
         }
@@ -1915,13 +2120,11 @@ async function send(options = {}) {
           ...am,
           ...appendWorkArtifact(am.artifacts || [], am.workItems || [], ev, `w${++_workWid}`),
         }
-        scrollBottom()
       } else if (ev.type === 'delta') {
         // 触发响应式更新: 替换数组元素
         const m = messages.value[msgIndex]
         m.content += ev.content
         messages.value[msgIndex] = { ...m }
-        scrollBottom()
       } else if (ev.type === 'done') {
         void loadFiles(conversationId.value)
         const m = messages.value[msgIndex]
@@ -1997,6 +2200,7 @@ async function send(options = {}) {
       streamId: attachedStream?.id,
       onStream: ({ streamId, conversationId: id }) => {
         if (id) chatStore.registerConversation(id, requestWorkspaceId, requestOwner)
+        agentJob = taskCenter?.agent(id || conversationId.value, streamId, jobTitle)
         if (currentAbort !== controller) return
         currentStreamId = streamId
         const message = messages.value[msgIndex]
@@ -2048,10 +2252,6 @@ async function send(options = {}) {
     sending.value = false
     runFinishedAt.value = Date.now()
     if (currentAbort) { currentAbort = null }
-    attachedImage.value = null
-    imageError.value = ''
-    scrollBottom()
-    nextTick(() => inputEl.value?.focus())
   }
 }
 
@@ -2136,7 +2336,6 @@ async function runCompact(keepTurns = null) {
         uid: nextMsgUid(),
         enter: true,
       })
-      scrollBottom()
     } else {
       // 后端给的是事实描述（例如"自动摘要已覆盖更早历史"），原样呈现
       compactError.value = res.message || '当前无需压缩上下文。'
@@ -2157,15 +2356,15 @@ const showCompactHint = computed(
 )
 
 onActivated(async () => {
+  consumeQuestion()
   await loadAgents()
   const handled = await consumeAgentRoute()
   if (!handled) void loadModels()
-  // 从知识库页切回时滚动到底部并恢复焦点
-  scrollBottom()
-  nextTick(() => inputEl.value?.focus())
+  nextTick(() => { if (following.value) inputEl.value?.focus({ preventScroll: true }) })
 })
 
 onMounted(() => {
+  consumeQuestion()
   loadModels()
   loadSkills()
   document.addEventListener('click', closeModelMenuOnOutsideClick)
@@ -2173,6 +2372,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   ++conversationLoad
+  imageReader?.abort()
   currentAbort?.abort()
   currentAbort = null
   document.removeEventListener('click', closeModelMenuOnOutsideClick)

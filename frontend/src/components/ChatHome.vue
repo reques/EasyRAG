@@ -3,7 +3,7 @@
     <section aria-labelledby="starter-heading">
       <h2 id="starter-heading">快速开始</h2>
       <div class="starter-grid">
-        <button v-for="item in starters" :key="item.id" type="button" @click="$emit('start', item.prompt)">
+        <button v-for="item in starters" :key="item.id" type="button" @click="$emit('start', item)">
           <span class="starter-symbol"><component :is="item.icon" :size="19" /></span>
           <span><strong>{{ item.title }}</strong><small>{{ item.description }}</small></span>
           <ArrowUpRight :size="15" />

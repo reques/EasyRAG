@@ -8,8 +8,8 @@
       :aria-expanded="false"
       @click="togglePanel"
     >
-      <span class="process-summary-marker" :class="{ 'is-warning': !!error || stopped }">
-        <CircleAlert v-if="error || stopped" :size="13" />
+      <span class="process-summary-marker" :class="{ 'is-warning': hasIssue }">
+        <CircleAlert v-if="hasIssue" :size="13" />
         <CheckCircle2 v-else :size="13" />
       </span>
       <span class="process-summary-text">{{ collapsedSummary }}</span>
@@ -29,7 +29,7 @@
         </li>
       </ol>
 
-      <ol v-if="timeline.rows.length || timeline.thoughts.length" class="process-log" ref="logEl">
+      <ol v-if="timeline.rows.length || timeline.thoughts.length" class="process-log">
         <template v-for="row in displayRows" :key="row.uid">
           <!-- 思考流：弱化灰字，默认折叠为一行，点击展开全文 -->
           <li
@@ -68,6 +68,7 @@
               :aria-expanded="row.expanded"
               @click="toggleStep(row)"
               @keydown.enter.prevent="toggleStep(row)"
+              @keydown.space.prevent="toggleStep(row)"
             >
               <span class="process-marker" :class="`kind-${row.kind}`">
                 <Loader2 v-if="row.status === 'running'" :size="12" class="spin" />
@@ -83,7 +84,7 @@
                 <ChevronDown v-if="row.content || row.results.length" :size="12" class="process-chevron" :class="{ flipped: !row.expanded }" />
               </span>
             </div>
-            <div v-show="row.expanded && (row.content || row.results.length)" class="process-line-body" :ref="el => setBodyRef(row.uid, el)">
+            <div v-show="row.expanded && (row.content || row.results.length)" class="process-line-body">
               <div v-if="row.content" class="process-line-content" :class="{ 'is-code': row.kind === 'tool' }">{{ row.content }}</div>
               <div v-if="row.results.length" class="process-line-results">
                 <div v-for="(r, ri) in row.results" :key="ri" class="process-result" :class="{ 'is-error': r.isError }">
@@ -105,7 +106,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, nextTick, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue'
 import {
   Activity,
   Loader2,
@@ -130,6 +131,7 @@ import {
   ChevronLeft,
 } from 'lucide-vue-next'
 
+const emit = defineEmits(['inspect'])
 const props = defineProps({
   /** 有序执行时间线：[{t:'step',...}|{t:'artifact',...}]，由 ChatView 按 SSE 到达顺序维护 */
   items: { type: Array, default: () => [] },
@@ -139,6 +141,7 @@ const props = defineProps({
   running: { type: Boolean, default: false },
   error: { type: String, default: '' },
   stopped: { type: Boolean, default: false },
+  reading: Boolean,
 })
 
 /* ── 折叠行为：运行中强制展开；结束后自动收起为摘要；历史消息默认折叠 ── */
@@ -152,7 +155,7 @@ watch(
       // 新一轮开始 → 展开实时日志（用户手动收起状态不跨轮保留，重置）
       userToggled.value = false
       panelOpen.value = true
-    } else if (!userToggled.value) {
+    } else if (!userToggled.value && !props.reading) {
       // 运行结束 → 自动折叠为摘要（用户已手动操作则尊重其选择）
       panelOpen.value = false
     }
@@ -163,6 +166,7 @@ watch(
 function togglePanel() {
   userToggled.value = true
   panelOpen.value = !panelOpen.value
+  if (panelOpen.value) emit('inspect')
 }
 
 /* ── 步骤/产出 → 链上行定义 ─────────────────────────────────────────── */
@@ -284,6 +288,7 @@ function thoughtStateFor(streamId) {
 function toggleThought(row) {
   const s = thoughtStateFor(row.streamId)
   s.expanded = !s.expanded
+  if (s.expanded) emit('inspect')
   row.expanded = s.expanded
 }
 
@@ -515,7 +520,7 @@ function syncExpandState(rows, running) {
   for (const r of rows) {
     const s = stateFor(r.ownerWid)
     if (!s.auto) continue
-    s.expanded = running ? r === active : false
+    s.expanded = r.results.some(result => result.isError) || (running && r === active)
     r.expanded = s.expanded
   }
 }
@@ -523,6 +528,7 @@ function syncExpandState(rows, running) {
 function toggleStep(st) {
   const s = stateFor(st.ownerWid)
   s.expanded = !s.expanded
+  if (s.expanded) emit('inspect')
   s.auto = false
   st.expanded = s.expanded
   st.auto = false
@@ -560,38 +566,12 @@ function formatDuration(ms) {
   return `${(ms / 1000).toFixed(1)}s`
 }
 
-/* ── 流式滚动：日志增长时自动滚到底部 ──────────────────────────────── */
-const logEl = ref(null)
-const bodyRefs = new Map()
-function setBodyRef(uid, el) {
-  if (el) bodyRefs.set(uid, el)
-  else bodyRefs.delete(uid)
-}
-function scrollLogToBottom() {
-  if (!props.running) return
-  nextTick(() => {
-    const el = logEl.value
-    if (el) {
-      const scroller = el.closest('.chat-messages') || null
-      if (scroller) scroller.scrollTop = scroller.scrollHeight
-    }
-  })
-}
-watch(
-  () => {
-    const t = timeline.value
-    return [
-      t.rows.length,
-      t.thoughts.length,
-      t.thoughts[t.thoughts.length - 1]?.content?.length || 0,
-      t.rows.map(r => r.content.length).join(''),
-    ]
-  },
-  () => scrollLogToBottom(),
-)
-
 /* ── 摘要：完成后折叠行的文案 ──────────────────────────────────────── */
 const KIND_LABELS = { retrieve: '检索', tool: '工具', reason: '推理', delegate: '委派', generate: '生成' }
+const hasIssue = computed(() => !!props.error || props.stopped || timeline.value.rows.some(row => row.results.some(result => result.isError)))
+watch(hasIssue, issue => {
+  if (issue) { panelOpen.value = true; userToggled.value = true }
+}, { immediate: true })
 const collapsedSummary = computed(() => {
   const rows = timeline.value.rows
   const thoughts = timeline.value.thoughts
@@ -616,7 +596,7 @@ const collapsedSummary = computed(() => {
     const total = Math.max(0, Math.max(...ends) - Math.min(...starts))
     if (total > 0) parts.push(formatDuration(total))
   }
-  const head = props.running ? '进行中' : (props.error ? '遇到问题' : (props.stopped ? '已停止' : '已完成'))
+  const head = props.running ? '进行中' : props.stopped ? '已停止' : hasIssue.value ? '遇到问题' : '已完成'
   const body = parts.length ? parts.join(' · ') : `${rows.length} 步`
   return props.running ? `${head} · ${body}` : `${head} · ${body}`
 })
@@ -673,6 +653,8 @@ function phaseIcon(phase) {
 .process-summary-chevron { flex: 0 0 auto; color: var(--gray-400); }
 
 /* ── 展开态日志流 ── */
+.process-log > li, .process-journal > li, .process-summary-line { animation: appear var(--motion-normal) var(--ease-out); }
+.process-check { animation: ui-pop var(--motion-dialog) var(--ease-out); }
 .process-log { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px; }
 .process-empty { padding: 2px 0 6px; color: var(--gray-400); font-size: 12px; }
 .process-error-line {

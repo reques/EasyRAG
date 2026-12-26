@@ -5,7 +5,7 @@
 <title>Session status regression</title>
 <div id="app" style="height:100vh;width:100%"></div>
 <script type="module">
-import { createApp, h } from 'vue'
+import { createApp, h, ref } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import ChatView from '../src/views/ChatView.vue'
@@ -27,6 +27,7 @@ api.get = async path => {
   if (path.endsWith('/skills')) return { skills: [], max_selected: 10 }
   if (path.endsWith('/context')) return { has_summary: true, folded_messages: 68, message_count: 88, kept_window: 20, compactable: 16 }
   if (path.endsWith('/history')) return { messages: [{ role: 'user', content: '整理这份材料。' }, { role: 'assistant', content: '材料已整理。', meta: { model_name: 'Demo Model', token_usage: { input_tokens: 30000, output_tokens: 300, total_tokens: 30300 }, context_usage: { input_tokens: 12000, output_tokens: 100, total_tokens: 12100 } } }] }
+  if (path === '/chat/workspaces' || path === '/chat/workspace-sections') return []
   if (path.endsWith('/conversations')) return [{ id: 'preview', title: 'Preview' }]
   return {}
 }
@@ -89,7 +90,7 @@ await router.push('/')
 createApp({ render: () => h('div', { style: 'height:100%' }, [
   h('nav', { style: 'position:fixed;top:5px;left:8px;z-index:20;display:flex;gap:6px', 'aria-label': 'Test controls' }, Object.entries(actions).map(([key, action]) => h('button', { onClick: action, 'data-action': key }, key))),
   h(ChatView),
-]) }).use(pinia).use(router).mount('#app')
+]) }).provide('modelSettings', { openProviders() {}, modelChange: ref(null) }).use(pinia).use(router).mount('#app')
 useChatStore(pinia).selectConversation('preview')
 // ?action=compact 自动跑一遍 /compact 流程（供无头截图/回归使用）
 if (new URLSearchParams(location.search).get('action') === 'compact') {

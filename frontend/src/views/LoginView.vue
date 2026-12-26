@@ -10,9 +10,9 @@
         <input v-model="form.password" type="password" autocomplete="current-password" placeholder="请输入密码" required />
       </label>
       <p v-if="error" role="alert" class="auth-error">{{ error }}</p>
-      <button type="submit" :disabled="loading" class="btn-primary">
+      <BaseButton type="submit" variant="primary" class="btn-primary" :loading="loading">
         {{ loading ? '登录中…' : '登录 EasyRAG' }}
-      </button>
+      </BaseButton>
     </form>
     <p class="auth-footer">
       还没有账户？<router-link to="/register">立即注册</router-link>
@@ -21,6 +21,7 @@
 </template>
 
 <script setup>
+import BaseButton from '../components/ui/BaseButton.vue'
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import AuthLayout from '../components/AuthLayout.vue'

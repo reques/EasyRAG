@@ -26,7 +26,8 @@
         </div>
         <div v-if="isOpen(group)" class="workspace-children">
           <div v-for="conv in displayedConversations(group)" :key="conv.id" class="workspace-conversation" :class="{ selected: inChat && isSelected(conv) }">
-            <button type="button" class="workspace-conversation-link" :title="conv.is_draft ? '未发送的临时会话，切换后自动消失' : `${conv.title || '新对话'}\nSession: ${conv.id}`" :aria-current="inChat && isSelected(conv) ? 'page' : undefined" @click="select(conv.id)">
+            <button type="button" class="workspace-conversation-link" :title="conv.is_draft ? '未发送的临时会话，切换后自动消失' : `${conv.title || '新对话'}\nSession: ${conv.id}`" :aria-current="inChat && isSelected(conv) ? 'page' : undefined" @click="select(conv.id)"
+              @dblclick="!conv.is_draft && openDialog('rename-conversation', conv)" @keydown.f2.prevent="!conv.is_draft && openDialog('rename-conversation', conv)">
               <MessageCircle :size="13" class="workspace-session-icon" /><span>{{ conv.title || '新对话' }}</span>
               <small v-if="conv.is_draft" class="workspace-draft-label">草稿</small>
             </button>
@@ -77,7 +78,7 @@
             <p class="workspace-dialog-description">归档保留全部历史。恢复后可用原 Session ID 继续会话。</p>
             <div v-if="archiveLoading" class="workspace-empty">正在加载…</div>
             <div v-else-if="!store.archivedConversations.length" class="workspace-empty">暂无归档聊天</div>
-            <div v-else class="workspace-archive-list"><div v-for="conv in store.archivedConversations" :key="conv.id"><span><strong>{{ conv.title || '新对话' }}</strong><small>{{ store.workspaces.find(w => w.id === conv.workspace_id)?.name || '最近' }} · {{ conv.id.slice(0, 8) }}</small></span><button type="button" class="btn-secondary" :disabled="busy" @click="restore(conv)">恢复并打开</button></div></div>
+            <div v-else class="workspace-archive-list"><div v-for="conv in store.archivedConversations" :key="conv.id"><span><strong>{{ conv.title || '新对话' }}</strong><small>{{ store.workspaces.find(w => w.id === conv.workspace_id)?.name || '最近' }} · {{ conv.id.slice(0, 8) }}</small></span><BaseButton :disabled="busy" @click="restore(conv)">恢复并打开</BaseButton></div></div>
           </template>
           <p v-else-if="dialog.type.startsWith('archive-')" class="workspace-dialog-description">归档「{{ dialog.item.name || dialog.item.title }}」{{ dialog.type === 'archive-workspace' ? '中的所有聊天' : '' }}？会从侧栏隐藏，可在“已归档聊天”中恢复。正在运行的任务需要先停止。</p>
           <p v-else-if="dialog.type === 'remove-section'" class="workspace-dialog-description">移除「{{ dialog.item.name }}」分区？其中的项目会回到默认项目列表，聊天记录全部保留。</p>
@@ -100,7 +101,14 @@
             <template v-if="['create-workspace', 'edit-workspace'].includes(dialog.type)"><label for="workspace-local-path">本机项目目录（可选）</label><input id="workspace-local-path" v-model="localPath" maxlength="1024" :disabled="busy" placeholder="E:\LearnAgent\EasyRAG" autocomplete="off" /><p class="workspace-dialog-description">关联本机已有文件夹，用于在资源管理器中打开。不会上传文件或向 Agent 自动授权目录访问。</p></template>
           </template>
           <p v-if="dialogError" class="workspace-error" role="alert">{{ dialogError }}</p>
-          <div class="modal-actions"><button type="button" class="btn-secondary" :disabled="busy" @click="closeDialog">{{ dialog.type === 'archives' ? '关闭' : '取消' }}</button><button v-if="dialog.type !== 'archives'" type="submit" :class="dialog.type.startsWith('delete') || dialog.type.startsWith('remove') ? 'btn-danger-sm' : 'btn-primary'" :disabled="busy || (needsName && !name.trim()) || (dialog.type === 'section-workspace' && sectionDestination === '__new__' && !newSectionName.trim())">{{ busy ? '保存中…' : dialog.type === 'create-workspace' ? '创建工作区' : '确认' }}</button></div>
+          <div class="modal-actions">
+            <BaseButton :disabled="busy" @click="closeDialog">{{ dialog.type === 'archives' ? '关闭' : '取消' }}</BaseButton>
+            <BaseButton v-if="dialog.type !== 'archives'" type="submit" :loading="busy"
+              :variant="dialog.type.startsWith('delete') || dialog.type.startsWith('remove') ? 'danger' : 'primary'"
+              :disabled="(needsName && !name.trim()) || (dialog.type === 'section-workspace' && sectionDestination === '__new__' && !newSectionName.trim())">
+              {{ busy ? '保存中…' : dialog.type === 'create-workspace' ? '创建工作区' : '确认' }}
+            </BaseButton>
+          </div>
         </form>
       </div>
     </Teleport>
@@ -109,6 +117,7 @@
 </template>
 
 <script setup>
+import BaseButton from './ui/BaseButton.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Archive, ChevronDown, ChevronRight, Copy, Folder, FolderInput, FolderOpen, FolderPlus, List, MessageCircle, MessagesSquare, MoreHorizontal, Pencil, Pin, Plus, Search, Settings2, Sparkles, Trash2, X } from 'lucide-vue-next'
 import { useChatStore } from '../stores/chat'

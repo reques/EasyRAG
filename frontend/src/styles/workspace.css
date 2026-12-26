@@ -33,27 +33,6 @@
   padding-bottom: 20px;
   border-bottom: 1px solid var(--gray-150);
 }
-.layout .main-content :is(.kbw-overview-grid, .mcp-overview, .memory-overview) article {
-  flex: none;
-  padding: 0;
-  min-height: 24px;
-  border: none;
-  background: transparent;
-  gap: 7px;
-}
-.layout .main-content :is(.kbw-overview-grid, .mcp-overview, .memory-overview) article strong { font-variant-numeric: tabular-nums; color: var(--foreground); }
-.layout .main-content :is(.kbw-overview-grid, .memory-overview, .mcp-overview) article :is(.kbw-overview-icon, .mcp-metric-icon, .memory-metric-icon) {
-  width: 25px;
-  height: 25px;
-  display: grid;
-  place-items: center;
-  background: var(--blue-tile);
-  color: var(--accent);
-  border-radius: 6px;
-}
-.layout .main-content article:nth-child(2) :is(.kbw-overview-icon, .mcp-metric-icon, .memory-metric-icon) { background: var(--green-tile); color: var(--green); }
-.layout .main-content article:nth-child(3) :is(.kbw-overview-icon, .mcp-metric-icon, .memory-metric-icon) { background: var(--orange-tile); color: var(--orange); }
-.layout .main-content article:nth-child(4) .mcp-metric-icon { background: var(--lilac-tile); color: var(--lilac); }
 .layout .main-content :is(.agents-grid, .provider-grid, .mcp-grid) { gap: 16px; }
 .layout .main-content :is(.managed-agent-card, .provider-card, .mcp-card) {
   box-shadow: var(--shadow-card);
@@ -71,19 +50,19 @@
 .layout .main-content .memory-toolbar { background: var(--gray-10); }
 .layout .main-content .memory-card:hover { background: var(--gray-25); }
 .layout .main-content .memory-card-actions:focus-within { opacity: 1; }
-.layout .main-content :is(.memory-search, .mcp-search, .agents-search, .ob-search, .kbw-search-box) {
+.layout .main-content :is(.agents-search, .ob-search, .ui-search) {
   background: var(--gray-0);
   border: 1px solid var(--gray-200);
   border-radius: var(--radius-md);
   height: 36px;
   color: var(--gray-500);
 }
-.layout .main-content :is(.memory-search, .mcp-search, .agents-search, .ob-search, .kbw-search-box):focus-within {
+.layout .main-content :is(.agents-search, .ob-search, .ui-search):focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: var(--focus-ring);
 }
-.layout .main-content :is(.memory-search, .mcp-search, .agents-search, .ob-search, .kbw-search-box) input:focus-visible { outline: 0; }
-.layout .main-content :is(.memory-button, .agents-button, .mcp-button, .ob-button, .kbw-page-header .kbw-primary-button) {
+.layout .main-content :is(.agents-search, .ob-search, .ui-search) input:focus-visible { outline: 0; }
+.layout .main-content :is(.agents-button, .ob-button, .kbw-page-header .kbw-primary-button) {
   border-radius: var(--radius-md);
   font-size: 13px;
   min-height: 36px;
@@ -119,10 +98,7 @@
 .layout .main-content .ob-stat:nth-child(4) svg { background: var(--lilac-tile); color: var(--lilac); }
 .layout .main-content .ob-button.primary { background: var(--main-color); border-color: var(--main-color); }
 .layout .main-content .ob-button.primary:hover { background: var(--main-600); }
-:is(.kbw-catalog-scroll, .kbw-workspace-section, .memory-page, .agents-content, .ob-content, .mcp-page) > header,
-:is(.agent-dialog, .agent-menu, .modal, .memory-modal, .mcp-dialog, .mcp-catalog, .model-dropdown, .workspace-menu, .ob-page-heading) {
-  animation: appear .18s var(--ease-out);
-}
+:is(.agent-dialog, .agent-menu, .workspace-menu) { animation: appear var(--motion-normal) var(--ease-out); }
 @media (max-width: 760px) {
   .layout .main-content :is(.memory-page, .mcp-page, .agents-content, .ob-content) { padding: 22px var(--gutter) 42px; }
   .layout .main-content :is(.memory-header, .mcp-header, .kbw-page-header, .ob-page-heading) { gap: 14px; }
@@ -139,7 +115,7 @@
   .layout .main-content .ob-owner { display: none; }
 }
 
-.layout .main-content :is(.memory-search, .mcp-search, .agents-search, .ob-search, .kbw-search-box) input {
+.layout .main-content :is(.agents-search, .ob-search, .ui-search) input {
   background: transparent;
 }
 @media (max-width: 380px) {

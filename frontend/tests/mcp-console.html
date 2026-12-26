@@ -5,7 +5,9 @@
 <title>MCP console fixture</title>
 <div id="app" style="height:100vh;width:100%"></div>
 <script type="module">
-import { createApp } from 'vue'
+import { createApp, h, provide } from 'vue'
+import { notifyKey, useToasts } from '../src/composables/useToasts'
+import BaseToasts from '../src/components/ui/BaseToasts.vue'
 import McpView from '../src/views/McpView.vue'
 import api from '../src/api/index.js'
 import '../src/style.css'
@@ -97,6 +99,7 @@ const catalogPlans = {
 }
 api.get = async (path, params) => {
   const params0 = new URLSearchParams(location.search)
+  if (path === '/mcp/overview') return { can_manage: !params0.has('readonly'), servers: [] }
   if (params0.has('empty')) return path === '/mcp/servers' ? { servers: [], definitions: [] } : []
   if (path === '/mcp/servers') return { servers: live, definitions }
   if (path === '/mcp/tools') return toolInfo
@@ -119,7 +122,13 @@ api.put = async () => ({ success: true })
 api.delete = async () => ({ success: true })
 
 const params = new URLSearchParams(location.search)
-const app = createApp(McpView)
+const app = createApp({
+  setup() {
+    const { notices, dismiss, notify } = useToasts()
+    provide(notifyKey, notify)
+    return () => [h(McpView), h(BaseToasts, { notices: notices.value, onDismiss: dismiss })]
+  },
+})
 app.mount('#app')
 if (params.has('tools')) {
   // 展开第 N 张卡片的工具抽屉，用于回归工具清单与白名单标记。

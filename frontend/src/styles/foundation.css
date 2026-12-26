@@ -79,6 +79,29 @@
   --gutter: clamp(24px, 3.5vw, 56px);
   --page-width: 1180px;
   --ease-out: cubic-bezier(.2,.75,.25,1);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --text-caption: 12px;
+  --text-control: 13px;
+  --text-body: 15px;
+  --text-title: clamp(26px, 2.25vw, 34px);
+  --control-height: 36px;
+  --scrim: rgba(20, 22, 27, .32);
+  --focus-ring: 0 0 0 3px var(--accent-soft);
+  --motion-press: 90ms;
+  --motion-fast: 140ms;
+  --motion-normal: 200ms;
+  --motion-dialog: 240ms;
+  --motion-slow: 320ms;
+  --ease-standard: cubic-bezier(.4, 0, .2, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+
   --bg: var(--surface);
   --bg-warm: var(--gray-50);
   --bg-card: var(--surface);
@@ -96,6 +119,7 @@
 }
 
 :root[data-theme="dark"] {
+  --scrim: rgb(0 0 0 / 55%);
   --gray-1000: #f5f5f6;
   --gray-950: #ececef;
   --gray-900: #e1e2e6;
@@ -143,7 +167,7 @@ input::placeholder, textarea::placeholder { color: var(--gray-400); }
 html { accent-color: var(--accent); }
 button, a, input, select, textarea {
   -webkit-tap-highlight-color: transparent;
-  transition: color .14s, background-color .14s, border-color .14s, box-shadow .16s;
+  transition: color var(--motion-fast), background-color var(--motion-fast), border-color var(--motion-fast), box-shadow var(--motion-normal);
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button:disabled { cursor: not-allowed; }
@@ -151,13 +175,4 @@ button:enabled:active { filter: brightness(.95); }
 @keyframes appear {
   from { opacity: 0; translate: 0 4px; }
   to { opacity: 1; translate: 0 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important;
-    animation-delay: 0s !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
-    scroll-behavior: auto !important;
-  }
 }

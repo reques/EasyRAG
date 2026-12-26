@@ -14,7 +14,7 @@
   background: var(--sidebar);
   border-right: 1px solid var(--border);
   user-select: none;
-  transition: width .22s var(--ease-out);
+  transition: width var(--motion-dialog) var(--ease-out);
 }
 .sidebar-rail, .sidebar-pane, .sidebar-conversations {
   display: flex;
@@ -119,7 +119,19 @@
   white-space: nowrap;
 }
 .nav-item { padding: 0 10px; height: 35px; gap: 10px; font-size: 14px; font-weight: 460; }
-.nav-pages { display: grid; gap: 1px; animation: appear .16s var(--ease-out); }
+.nav-pages { display: grid; gap: 1px; position: relative; isolation: isolate; animation: appear var(--motion-fast) var(--ease-out); }
+.nav-pages::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc((100% + 1px) / var(--page-count) - 1px);
+  transform: translateY(calc((100% + 1px) * var(--page-index)));
+  background: var(--gray-50);
+  border-radius: 7px;
+  transition: transform var(--motion-dialog) var(--ease-out);
+  z-index: -1;
+  pointer-events: none;
+}
 .nav-section-title { color: var(--gray-500); font-size: 12px; padding: 0 9px; gap: 4px; margin: 15px 0 6px; line-height: 22px; }
 .nav-section-title:hover { color: var(--foreground); }
 .nav-section-title svg { transition: transform .17s var(--ease-out); }
@@ -130,7 +142,7 @@
   background: var(--gray-50);
 }
 .nav-item:hover svg { color: var(--gray-800); }
-.nav-item.active { background: var(--gray-50); color: var(--gray-950); font-weight: 560; }
+.nav-item.active { background: transparent; color: var(--gray-950); font-weight: 560; }
 .nav-item.active svg, .breadcrumb-icon { color: var(--accent); }
 .sidebar-conversations { flex: 1; margin-top: 17px; }
 .sidebar-footer { min-height: 62px; gap: 3px; padding: 7px 2px; border-top: 1px solid var(--gray-100); }
@@ -180,3 +192,12 @@
   .nav-section-title, .sidebar-conversations { margin-top: 14px; }
 }
 @keyframes sidebar-enter { from { transform: translateX(-100%); } }
+
+@media (min-width: 1061px) {
+  .sidebar { position:relative; }
+  .sidebar.resizing { transition:none; }
+  .pane-handle { position:absolute; z-index:5; inset:0 -4px 0 auto; width:8px; cursor:col-resize; touch-action:none; }
+  .pane-handle::after { content:''; position:absolute; inset:0 3px; background:var(--accent); opacity:0; transition:opacity var(--motion-fast); }
+  .pane-handle:is(:hover,:focus-visible)::after, .resizing .pane-handle::after { opacity:.65; }
+}
+@media (max-width: 1060px) { .pane-handle { display:none; } }

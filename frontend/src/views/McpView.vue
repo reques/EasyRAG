@@ -7,15 +7,15 @@
         <p v-else>查看共享 MCP 服务的连接状态与已放行工具，在对话中使用这些能力。</p>
       </div>
       <div class="mcp-header-actions">
-        <button class="mcp-button" :disabled="loading" @click="fetchServers">
-          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
-        </button>
-        <button v-if="canManage" class="mcp-button" @click="catalogOpen = true">
+        <BaseButton @click="fetchServers" :loading="loading">
+          <template #icon><RefreshCw :size="15" /></template> 刷新
+        </BaseButton>
+        <BaseButton v-if="canManage" @click="catalogOpen = true">
           <Store :size="15" /> MCP 广场
-        </button>
-        <button v-if="canManage" class="mcp-button is-primary" @click="openCreate">
+        </BaseButton>
+        <BaseButton v-if="canManage" variant="primary" @click="openCreate">
           <Plus :size="15" /> 添加服务
-        </button>
+        </BaseButton>
       </div>
     </header>
 
@@ -23,24 +23,16 @@
       <ShieldCheck :size="15" /><span>当前为只读视图。全局服务的添加、编辑、启停与安装由管理员管理；已放行工具仍可在对话中使用。</span>
     </p>
 
-    <section class="mcp-overview" aria-label="MCP 概览">
-      <article>
-        <i class="mcp-metric-icon"><Blocks :size="17" /></i>
-        <div><small>已配置服务</small><strong>{{ metrics.total }}</strong></div>
-      </article>
-      <article>
-        <i class="mcp-metric-icon"><PlugZap :size="17" /></i>
-        <div><small>运行中</small><strong>{{ metrics.running }}</strong></div>
-      </article>
-      <article>
-        <i class="mcp-metric-icon"><PowerOff :size="17" /></i>
-        <div><small>待命 / 异常</small><strong>{{ metrics.standby + metrics.error }}</strong></div>
-      </article>
-      <article>
-        <i class="mcp-metric-icon"><Wrench :size="17" /></i>
-        <div><small>已注入工具</small><strong>{{ metrics.tools }}</strong></div>
-      </article>
-    </section>
+    <div v-if="requestedTool && accessLoaded" class="tool-origin">
+      <span>{{ selectedService ? '来自对话 · ' + requestedTool : '工具已下线或当前账号无权查看。' }}</span>
+      <router-link to="/">返回对话</router-link>
+    </div>
+    <BaseOverview class="mcp-overview" aria-label="MCP 概览" :loading="loading && !servers.length" :items="[
+      { icon: Blocks, label: '已配置服务', value: metrics.total },
+      { icon: PlugZap, label: '运行中', value: metrics.running },
+      { icon: PowerOff, label: '待命 / 异常', value: metrics.standby + metrics.error },
+      { icon: Wrench, label: '已注入工具', value: metrics.tools },
+    ]" />
 
     <p v-if="metrics.error" class="mcp-banner is-warn">
       <CircleAlert :size="15" />
@@ -70,46 +62,31 @@
               {{ option.label }}<span v-if="filterCounts[option.value]">{{ filterCounts[option.value] }}</span>
             </button>
           </div>
-          <label class="mcp-search">
-            <Search :size="14" />
-            <input v-model="query" type="search" placeholder="搜索服务或工具" aria-label="搜索 MCP 服务" />
-            <button v-if="query" type="button" aria-label="清空搜索" @click="query = ''"><X :size="13" /></button>
-          </label>
+          <BaseSearch v-model="query" label="搜索 MCP 服务" placeholder="搜索服务或工具" />
         </div>
       </div>
 
-      <div v-if="loading && !servers.length" class="mcp-state">
-        <LoaderCircle :size="22" class="spin" />
-        <strong>正在读取 MCP 服务配置</strong>
-        <span>同时拉取每个服务的连接状态与已注册工具。</span>
-      </div>
+      <BaseState v-if="loading && !servers.length" loading
+        title="正在读取 MCP 服务配置" description="同时拉取每个服务的连接状态与已注册工具。" />
 
-      <div v-else-if="error" class="mcp-state is-error">
-        <CircleAlert :size="22" />
-        <strong>服务列表加载失败</strong>
-        <span>{{ error }}</span>
-        <button class="mcp-button" @click="fetchServers">重新加载</button>
-      </div>
+      <BaseState v-else-if="error" error
+        title="配置加载失败" :description="error">
+        <BaseButton @click="fetchServers">重新加载</BaseButton>
+      </BaseState>
 
-      <div v-else-if="!servers.length" class="mcp-state">
-        <Blocks :size="24" />
-        <strong>还没有配置任何 MCP 服务</strong>
-        <span>{{ canManage ? '从 MCP 广场一键安装现成服务（地图、数据库、网页抓取…），或手动接入自己的 SSE / Stdio 服务。' : '请联系管理员配置共享 MCP 服务，配置完成后可在对话中使用。' }}</span>
-        <div v-if="canManage" class="mcp-state-actions">
-          <button class="mcp-button is-primary" @click="catalogOpen = true"><Store :size="14" /> 浏览 MCP 广场</button>
-          <button class="mcp-button" @click="openCreate"><Plus :size="14" /> 手动添加</button>
-        </div>
-      </div>
+      <BaseState v-else-if="!servers.length" :icon="Blocks"
+        title="还没有配置任何 MCP 服务" :description="canManage ? '从 MCP 广场一键安装现成服务（地图、数据库、网页抓取…），或手动接入自己的 SSE / Stdio 服务。' : '请联系管理员配置共享 MCP 服务，配置完成后可在对话中使用。'">
+        <BaseButton v-if="canManage" variant="primary" @click="catalogOpen = true"><Store :size="14" /> 浏览 MCP 广场</BaseButton>
+        <BaseButton v-if="canManage" @click="openCreate"><Plus :size="14" /> 手动添加</BaseButton>
+      </BaseState>
 
-      <div v-else-if="!visibleServers.length" class="mcp-state">
-        <SearchX :size="22" />
-        <strong>没有匹配的服务</strong>
-        <span>换一个关键词，或切换到「全部」查看所有服务。</span>
-        <button class="mcp-button" @click="resetFilters">清空筛选</button>
-      </div>
+      <BaseState v-else-if="!visibleServers.length" :icon="SearchX"
+        title="没有匹配的服务" description="换一个关键词，或切换到「全部」查看所有服务。">
+        <BaseButton @click="resetFilters">清空筛选</BaseButton>
+      </BaseState>
 
       <div v-else class="mcp-grid">
-        <article v-for="srv in visibleServers" :key="srv.server_id" class="mcp-card">
+        <article v-for="srv in visibleServers" :key="srv.server_id" class="mcp-card" :class="{ targeted: srv === selectedService }">
           <header class="mcp-card-header">
             <i class="mcp-card-icon" :class="`is-${stateOf(srv)}`"><Blocks :size="17" /></i>
             <div class="mcp-card-title">
@@ -206,7 +183,8 @@
                   {{ srv.running ? '该服务未暴露任何工具，或全部被白名单拦截。' : '服务待命，连接成功后会自动同步工具。' }}
                 </p>
                 <ul v-else class="mcp-tool-list">
-                  <li v-for="tool in srv.tools" :key="toolNamespacedName(srv.server_id, tool)">
+                  <li v-for="tool in srv.tools" :key="toolNamespacedName(srv.server_id, tool)"
+                    :class="{ targeted: requestedTool === toolNamespacedName(srv.server_id, tool) }">
                     <div class="mcp-tool-head">
                       <code>{{ toolNamespacedName(srv.server_id, tool) }}</code>
                       <span :class="['mcp-tool-flag', { 'is-allowed': toolAllowed(srv, tool) }]">
@@ -259,55 +237,36 @@
         </article>
       </div>
     </section>
+
+    <McpServerDialog
+      v-if="canManage && dialog.open"
+      :server="dialog.server"
+      :submitting="dialog.submitting"
+      :error="dialog.error"
+      @close="closeDialog"
+      @submit="submitDialog"
+    />
+
+    <McpCatalogDialog v-if="canManage && catalogOpen" @close="catalogOpen = false" @installed="onInstalled" />
+
+    <BaseConfirmDialog v-if="canManage && deleteTarget" title="删除 MCP 服务" :action="confirmDelete" @cancel="deleteTarget = null">
+      确定删除「<strong>{{ deleteTarget.name }}</strong>」（{{ deleteTarget.server_id }}）吗？
+      {{ deleteTarget.running ? '当前连接会被断开，' : '' }}其注入 Agent 的工具将全部注销，配置文件同步更新。
+      <p>如需临时停用，可以选择「断开」。</p>
+    </BaseConfirmDialog>
   </div>
-
-  <McpServerDialog
-    v-if="canManage && dialog.open"
-    :server="dialog.server"
-    :submitting="dialog.submitting"
-    :error="dialog.error"
-    @close="closeDialog"
-    @submit="submitDialog"
-  />
-
-  <McpCatalogDialog v-if="canManage && catalogOpen" @close="catalogOpen = false" @installed="onInstalled" />
-
-  <Teleport to="body">
-    <div v-if="canManage && deleteTarget" class="mcp-dialog-overlay" @click.self="deleteTarget = null">
-      <div class="mcp-confirm" role="dialog" aria-modal="true" aria-label="删除 MCP 服务">
-        <h3>删除 MCP 服务</h3>
-        <p>
-          确定删除「<strong>{{ deleteTarget.name }}</strong>」（{{ deleteTarget.server_id }}）吗？
-          {{ deleteTarget.running ? '当前连接会被断开，' : '' }}其注入 Agent 的工具将全部注销，配置文件同步更新。
-        </p>
-        <small>如需临时停用，建议改为「断开」而不是删除。</small>
-        <div class="mcp-confirm-actions">
-          <button type="button" class="mcp-button" @click="deleteTarget = null">取消</button>
-          <button type="button" class="mcp-button is-danger" :disabled="deleting" @click="confirmDelete">
-            <LoaderCircle v-if="deleting" :size="14" class="spin" />
-            {{ deleting ? '删除中…' : '确认删除' }}
-          </button>
-        </div>
-      </div>
-    </div>
-  </Teleport>
-
-  <Teleport to="body">
-    <div class="mcp-toasts" aria-live="polite">
-      <p v-for="notice in notices" :key="notice.id" :class="['mcp-toast', `is-${notice.tone}`]">
-        <CircleAlert v-if="notice.tone === 'error'" :size="14" />
-        <CheckCircle2 v-else :size="14" />
-        <span>{{ notice.text }}</span>
-      </p>
-    </div>
-  </Teleport>
 </template>
 
 <script setup>
-import { computed, onActivated, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import BaseOverview from '../components/ui/BaseOverview.vue'
+import BaseSearch from '../components/ui/BaseSearch.vue'
+import BaseButton from '../components/ui/BaseButton.vue'
+import BaseConfirmDialog from '../components/ui/BaseConfirmDialog.vue'
+import BaseState from '../components/ui/BaseState.vue'
+import { RouterLink, routeLocationKey } from 'vue-router'
+import { computed, nextTick, onActivated, inject, onMounted, reactive, ref } from 'vue'
 import {
   Blocks,
-  CheckCircle2,
   ChevronDown,
   CircleAlert,
   LoaderCircle,
@@ -317,7 +276,6 @@ import {
   Plus,
   PowerOff,
   RefreshCw,
-  Search,
   SearchX,
   ShieldAlert,
   ShieldCheck,
@@ -325,8 +283,8 @@ import {
   Store,
   Trash2,
   Wrench,
-  X,
 } from 'lucide-vue-next'
+import { notifyKey } from '../composables/useToasts'
 import api from '../api'
 import { loadMcpConsole } from '../api/mcp-console.js'
 import McpCatalogDialog from '../components/McpCatalogDialog.vue'
@@ -361,11 +319,29 @@ const busy = reactive({})
 const toolLoading = reactive({})
 const toolCatalog = ref({})
 const deleteTarget = ref(null)
-const deleting = ref(false)
-const notices = ref([])
+const notify = inject(notifyKey)
 
 const dialog = reactive({ open: false, server: null, submitting: false, error: '' })
 const catalogOpen = ref(false)
+
+const route = inject(routeLocationKey, null)
+const requestedTool = computed(() => typeof route?.query.tool === 'string' ? route.query.tool : '')
+const selectedService = computed(() => {
+  const name = requestedTool.value
+  if (!name) return null
+  return servers.value.find(s => s.tools.some(tool => toolNamespacedName(s.server_id, tool) === name))
+    || servers.value.find(s => name.startsWith(s.server_id + '__'))
+})
+async function revealTool() {
+  const server = selectedService.value
+  if (!server) return
+  resetFilters()
+  if (!expanded[server.server_id]) await toggleTools(server)
+  await nextTick()
+  const card = document.querySelector('.mcp-card.targeted')
+  const target = card?.querySelector('li.targeted') || card
+  target?.scrollIntoView({ block: 'nearest' })
+}
 
 const metrics = computed(() => serverMetrics(servers.value))
 const visibleServers = computed(() => filterServers(servers.value, { query: query.value, filter: filter.value }))
@@ -378,13 +354,6 @@ function errorDetail(err) {
   const detail = err?.response?.data?.detail
   if (Array.isArray(detail)) return detail.map(item => item.msg || JSON.stringify(item)).join('；')
   return detail || err?.message || '未知错误'
-}
-
-let noticeSeed = 0
-function notify(text, tone = 'success') {
-  const id = ++noticeSeed
-  notices.value = [...notices.value, { id, text, tone }]
-  setTimeout(() => { notices.value = notices.value.filter(item => item.id !== id) }, tone === 'error' ? 6000 : 3200)
 }
 
 async function fetchServers() {
@@ -402,6 +371,7 @@ async function fetchServers() {
     accessLoaded.value = true
     servers.value = mergeServers(res?.servers || [], res?.definitions || [])
     toolCatalog.value = {}
+    await revealTool()
   } catch (err) {
     servers.value = []
     toolCatalog.value = {}
@@ -495,20 +465,12 @@ async function submitDialog(payload) {
 }
 
 async function confirmDelete() {
-  if (!canManage.value) return
-  if (!deleteTarget.value || deleting.value) return
+  if (!canManage.value || !deleteTarget.value) return
   const target = deleteTarget.value
-  deleting.value = true
-  try {
-    await api.delete(`/mcp/servers/${encodeURIComponent(target.server_id)}`)
-    deleteTarget.value = null
-    await fetchServers()
-    notify(`已删除 ${target.name}`)
-  } catch (err) {
-    notify(`删除失败：${errorDetail(err)}`, 'error')
-  } finally {
-    deleting.value = false
-  }
+  await api.delete(`/mcp/servers/${encodeURIComponent(target.server_id)}`)
+  deleteTarget.value = null
+  await fetchServers()
+  notify(`已删除 ${target.name}`)
 }
 
 /** 广场安装成功：收起广场、刷新列表，让新服务带着连接状态出现在卡片里。 */
@@ -529,10 +491,13 @@ onActivated(() => {
   }
   fetchServers()
 })
-onBeforeUnmount(() => { notices.value = [] })
 </script>
 
 <style scoped>
+.tool-origin { max-width: var(--page-width); margin: 0 auto 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; background: var(--accent-soft); color: var(--accent); border-radius: 9px; padding: 10px 14px; font-size: 13px; overflow-wrap: anywhere; }
+.tool-origin a { color: inherit; }
+.mcp-card.targeted { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mcp-tool-list li.targeted { background: var(--accent-soft); border-radius: var(--radius-md); }
 .mcp-readonly-notice { margin-bottom: 20px; color: var(--gray-700); background: var(--gray-50); border: 1px solid var(--gray-150); }
 .mcp-page {
   height: 100%;
@@ -569,26 +534,6 @@ onBeforeUnmount(() => { notices.value = [] })
 }
 .mcp-header-actions { display: flex; gap: 9px; flex: 0 0 auto; }
 
-.mcp-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 7px 14px;
-  border: 1px solid var(--gray-150);
-  border-radius: var(--radius-md);
-  background: var(--gray-0);
-  color: var(--gray-700);
-  font-size: 13px;
-  font-weight: 550;
-}
-.mcp-button:hover:not(:disabled) { background: var(--gray-50); border-color: var(--gray-200); color: var(--gray-900); }
-.mcp-button.is-primary { background: var(--main-700); border-color: var(--main-700); color: var(--gray-0); }
-.mcp-button.is-primary:hover:not(:disabled) { background: var(--main-600); border-color: var(--main-600); color: var(--gray-0); }
-.mcp-button.is-danger { background: var(--color-error-700); border-color: var(--color-error-700); color: var(--gray-0); }
-.mcp-button.is-danger:hover:not(:disabled) { background: var(--color-error-600); border-color: var(--color-error-600); color: var(--gray-0); }
-.mcp-button:disabled { opacity: .5; cursor: not-allowed; }
 .mcp-page button:focus-visible,
 .mcp-page input:focus-visible { outline: 2px solid var(--main-500); outline-offset: 2px; }
 
@@ -599,29 +544,6 @@ onBeforeUnmount(() => { notices.value = [] })
   flex-wrap: wrap;
   gap: 10px;
 }
-.mcp-overview article {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  background: var(--gray-10);
-  border: 1px solid var(--gray-150);
-  border-radius: 8px;
-}
-.mcp-metric-icon {
-  width: 20px;
-  height: 20px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--gray-400);
-}
-.mcp-overview article > div { display: flex; align-items: center; gap: 8px; }
-.mcp-overview small { color: var(--gray-600); font-size: 12px; }
-.mcp-overview strong { font-size: 14px; font-weight: 600; line-height: 1.15; color: var(--gray-800); }
-
 .mcp-banner {
   display: flex;
   align-items: flex-start;
@@ -682,42 +604,6 @@ onBeforeUnmount(() => { notices.value = [] })
 }
 .mcp-filter-item.is-active { background: var(--gray-0); color: var(--gray-1000); font-weight: 600; }
 .mcp-filter-item.is-active span { background: var(--main-100); color: var(--main-900); }
-
-.mcp-search {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 240px;
-  height: 40px;
-  padding: 0 9px;
-  border: 1px solid var(--gray-150);
-  border-radius: var(--radius-md);
-  background: var(--gray-0);
-  color: var(--gray-500);
-}
-.mcp-search:focus-within { border-color: var(--gray-400); }
-.mcp-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--gray-900); font-size: 13px; }
-.mcp-search button { display: grid; place-items: center; border: 0; background: transparent; color: var(--gray-500); }
-.mcp-search button:hover { color: var(--gray-900); }
-
-.mcp-state {
-  min-height: 260px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 30px;
-  background: var(--gray-0);
-  border: 1px dashed var(--gray-150);
-  border-radius: var(--radius-lg);
-  color: var(--gray-500);
-  text-align: center;
-}
-.mcp-state strong { color: var(--gray-800); font-size: 14px; }
-.mcp-state span { font-size: 12px; max-width: 420px; }
-.mcp-state .mcp-button { margin-top: 6px; }
-.mcp-state.is-error strong { color: var(--color-error-700); }
 
 .mcp-grid {
   display: grid;
@@ -841,7 +727,6 @@ onBeforeUnmount(() => { notices.value = [] })
   text-decoration: none;
 }
 a.mcp-source-tag:hover { background: var(--main-100); }
-.mcp-state-actions { display: flex; gap: 8px; margin-top: 6px; }
 
 .mcp-tools { margin-top: auto; border-top: 1px dashed var(--gray-150); padding-top: 9px; }
 .mcp-tools-toggle {
@@ -913,63 +798,13 @@ a.mcp-source-tag:hover { background: var(--main-100); }
 .mcp-icon-action:hover { background: var(--gray-100); color: var(--gray-900); }
 .mcp-icon-action.is-danger:hover { background: var(--color-error-50); color: var(--color-error-700); }
 
-.mcp-dialog-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(0, 0, 0, .22);
-}
-.mcp-confirm {
-  width: min(440px, 92vw);
-  padding: 22px;
-  background: var(--gray-0);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-deep);
-}
-.mcp-confirm h3 { font-size: 17px; font-weight: 600; color: var(--gray-1000); margin-bottom: 10px; }
-.mcp-confirm p { padding: 10px 12px; background: var(--gray-50); border-radius: var(--radius-md); color: var(--gray-800); font-size: 13px; line-height: 1.6; }
-.mcp-confirm small { display: block; margin: 10px 0 18px; color: var(--gray-500); font-size: 12px; }
-.mcp-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
-
-.mcp-toasts {
-  position: fixed;
-  right: 22px;
-  bottom: 22px;
-  z-index: 1100;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  pointer-events: none;
-}
-.mcp-toast {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  max-width: 380px;
-  padding: 10px 13px;
-  border: 1px solid var(--gray-150);
-  border-radius: var(--radius-md);
-  background: var(--gray-0);
-  color: var(--gray-800);
-  font-size: 12px;
-  box-shadow: var(--shadow-deep);
-}
-.mcp-toast.is-error { border-color: var(--color-error-500); color: var(--color-error-700); }
-
 .spin { animation: mcp-spin .9s linear infinite; }
 @keyframes mcp-spin { to { transform: rotate(360deg); } }
 
-@media (max-width: 1080px) {
-  .mcp-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 760px) {
   .mcp-card-meta { grid-template-columns: 1fr; }
   .mcp-page { padding: 24px 16px 48px; }
   .mcp-header, .mcp-toolbar { flex-direction: column; align-items: stretch; }
-  .mcp-search { width: 100%; }
   .mcp-grid { grid-template-columns: 1fr; }
 }
 </style>

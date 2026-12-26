@@ -1,5 +1,6 @@
 @import './styles/foundation.css';
 @import './styles/shell.css';
+@import './styles/motion.css';
 
 html, body, #app { width: 100%; height: 100%; overflow: hidden; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -39,7 +40,7 @@ button { cursor: pointer; }
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   font-weight: 500;
-  transition: background-color .2s ease;
+  transition: background-color var(--motion-normal) ease;
 }
 .btn-primary:hover, .btn-primary-sm:hover { background: var(--main-600); }
 .btn-primary:disabled, .btn-primary-sm:disabled { opacity: .45; cursor: not-allowed; }
@@ -58,7 +59,7 @@ button { cursor: pointer; }
   border-radius: var(--radius-md);
   padding: 6px 14px;
   font-size: 13px;
-  transition: background-color .2s ease, border-color .2s ease, color .2s ease;
+  transition: background-color var(--motion-normal) ease, border-color var(--motion-normal) ease, color var(--motion-normal) ease;
 }
 .btn-secondary:hover { background: var(--gray-50); border-color: var(--gray-200); color: var(--gray-900); }
 
@@ -90,7 +91,7 @@ button { cursor: pointer; }
   font-size: 13px;
   color: var(--gray-800);
   cursor: pointer;
-  transition: background-color .15s ease;
+  transition: background-color var(--motion-fast) ease;
 }
 .conv-menu-item:hover { background: var(--gray-50); }
 .conv-menu-item:disabled { opacity: .45; cursor: not-allowed; }
@@ -131,13 +132,13 @@ button { cursor: pointer; }
   opacity: 1;
   transform: translateX(0);
   transition:
-    width .52s cubic-bezier(.22, .8, .24, 1),
-    min-width .52s cubic-bezier(.22, .8, .24, 1),
-    max-width .52s cubic-bezier(.22, .8, .24, 1),
-    padding .46s cubic-bezier(.22, .8, .24, 1),
-    opacity .34s ease,
-    transform .52s cubic-bezier(.22, .8, .24, 1),
-    border-color .3s ease;
+    width var(--motion-slow) var(--ease-out),
+    min-width var(--motion-slow) var(--ease-out),
+    max-width var(--motion-slow) var(--ease-out),
+    padding var(--motion-slow) var(--ease-out),
+    opacity var(--motion-normal) ease,
+    transform var(--motion-slow) var(--ease-out),
+    border-color var(--motion-slow) ease;
   will-change: width, transform, opacity;
 }
 .task-panel.is-resizing { transition: none; }
@@ -175,7 +176,7 @@ button { cursor: pointer; }
   left: 4px;
   width: 2px;
   background: transparent;
-  transition: background .15s ease;
+  transition: background var(--motion-fast) ease;
 }
 .task-panel-resizer:hover::after,
 .task-panel.is-resizing .task-panel-resizer::after {
@@ -226,7 +227,7 @@ body.task-panel-resizing {
   font-size: 12px;
   color: var(--gray-500);
   cursor: pointer;
-  transition: background .15s ease, color .15s ease;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
 }
 .task-panel-close:hover {
   background: var(--gray-150);
@@ -254,8 +255,8 @@ body.task-panel-resizing {
   cursor: pointer;
   pointer-events: auto;
   box-shadow: 0 8px 24px rgba(0, 0, 0, .08);
-  transition: border-color .15s ease, color .15s ease, transform .15s ease, box-shadow .15s ease;
-  animation: task-panel-toggle-in .38s .3s cubic-bezier(.22, .8, .24, 1) both;
+  transition: border-color var(--motion-fast) ease, color var(--motion-fast) ease, transform var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+  animation: task-panel-toggle-in var(--motion-normal) var(--motion-fast) var(--ease-out) both;
 }
 .task-panel-toggle-btn:hover {
   border-color: var(--main-400);
@@ -294,7 +295,7 @@ body.task-panel-resizing {
   height: 100%;
   border-radius: var(--radius-full, 999px);
   background: var(--main-500);
-  transition: width 0.3s ease;
+  transition: width var(--motion-slow) ease;
 }
 .workbench-section {
   overflow: hidden;
@@ -356,7 +357,7 @@ body.task-panel-resizing {
   border: 1px solid var(--gray-150);
   border-radius: 8px;
   background: var(--gray-25);
-  transition: border-color .15s ease, box-shadow .15s ease;
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
 }
 .agent-card.task-running {
   border-color: var(--main-300);
@@ -576,7 +577,7 @@ body.task-panel-resizing {
   display: flex;
   margin-top: 4px;
   opacity: 0;
-  transition: opacity .15s ease;
+  transition: opacity var(--motion-fast) ease;
 }
 .message:hover .message-actions,
 .message-actions:focus-within { opacity: 1; }
@@ -644,7 +645,7 @@ body.task-panel-resizing {
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
   word-break: break-all;
-  transition: color .15s ease;
+  transition: color var(--motion-fast) ease;
 }
 .message-text a:hover { color: var(--gray-700); }
 .message-text ol, .message-text ul { padding-left: 22px; margin: 8px 0 12px; }
@@ -827,7 +828,7 @@ body.task-panel-resizing {
 /* ── 操作流（AgentActivity，Cursor/Copilot 风格：图标+英文动词+对象）──── */
 .activity-stream {
   margin-bottom: 12px;
-  animation: activity-panel-in .32s cubic-bezier(.22, .8, .24, 1) both;
+  animation: activity-panel-in var(--motion-slow) var(--ease-out) both;
 }
 @keyframes activity-panel-in {
   from { opacity: 0; transform: translateY(-4px); }
@@ -858,7 +859,7 @@ body.task-panel-resizing {
   border-radius: var(--radius-sm);
   font-size: 12px;
   line-height: 1.45;
-  transition: background .18s ease;
+  transition: background var(--motion-normal) ease;
 }
 .activity-row.is-active {
   background: var(--main-30);
@@ -875,7 +876,7 @@ body.task-panel-resizing {
   flex-shrink: 0;
   background: var(--gray-100);
   color: var(--gray-500);
-  transition: background .2s ease, color .2s ease, transform .2s ease;
+  transition: background var(--motion-normal) ease, color var(--motion-normal) ease, transform var(--motion-normal) ease;
 }
 /* 动作类型配色（截图式）：Think 蓝 / Read·Search 绿 / Run 紫 / Write 橙 /
    Check 青 / Delegate·Plan·Merge 粉 / Answer 绿 / Fallback 红 */
@@ -974,10 +975,10 @@ body.task-panel-resizing {
 }
 /* 列表插入/移除/移动动画 */
 .activity-list-enter-active,
-.activity-list-leave-active { transition: all .28s cubic-bezier(.22, .8, .24, 1); }
+.activity-list-leave-active { transition: all var(--motion-slow) var(--ease-out); }
 .activity-list-enter-from { opacity: 0; transform: translateY(-6px); }
 .activity-list-leave-to { opacity: 0; transform: translateY(-4px); }
-.activity-list-move { transition: transform .28s cubic-bezier(.22, .8, .24, 1); }
+.activity-list-move { transition: transform var(--motion-slow) var(--ease-out); }
 
 /* ── 过程产出流（思维链/检索片段/工具结果/子任务产出）────────────────── */
 .activity-feed {
@@ -995,7 +996,7 @@ body.task-panel-resizing {
   padding: 6px 9px;
   font-size: 12px;
   line-height: 1.55;
-  transition: border-color .2s ease, background .2s ease;
+  transition: border-color var(--motion-normal) ease, background var(--motion-normal) ease;
 }
 .artifact-card.is-streaming {
   border-color: var(--main-200);
@@ -1071,13 +1072,13 @@ body.task-panel-resizing {
 }
 /* 产出卡片插入动画 */
 .artifact-list-enter-active,
-.artifact-list-leave-active { transition: all .26s cubic-bezier(.22, .8, .24, 1); }
+.artifact-list-leave-active { transition: all var(--motion-slow) var(--ease-out); }
 .artifact-list-enter-from { opacity: 0; transform: translateY(6px); }
 .artifact-list-leave-to { opacity: 0; transform: scale(.98); }
-.artifact-list-move { transition: transform .26s cubic-bezier(.22, .8, .24, 1); }
+.artifact-list-move { transition: transform var(--motion-slow) var(--ease-out); }
 
 /* 消息进入 + 引用块淡入动画 */
-.msg-enter { animation: msg-in .34s cubic-bezier(.22, .8, .24, 1) both; }
+.msg-enter { animation: msg-in var(--motion-slow) var(--ease-out) both; }
 @keyframes msg-in {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
@@ -1126,7 +1127,7 @@ body.task-panel-resizing {
   border-radius: var(--radius-lg);
   padding: 10px 12px;
   box-shadow: 0 1px 4px var(--shadow-0);
-  transition: border-color .2s ease, box-shadow .2s ease;
+  transition: border-color var(--motion-normal) ease, box-shadow var(--motion-normal) ease;
 }
 .chat-input-inner:focus-within {
   border-color: var(--main-400);
@@ -1218,7 +1219,7 @@ body.task-panel-resizing {
   background: transparent;
   font: inherit;
   cursor: pointer;
-  transition: color .15s ease, background-color .15s ease, border-color .15s ease;
+  transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease, border-color var(--motion-fast) ease;
 }
 .model-picker:hover, .model-picker.open {
   color: var(--gray-1000);
@@ -1484,7 +1485,7 @@ body.task-panel-resizing {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: background-color .15s ease;
+  transition: background-color var(--motion-fast) ease;
 }
 .btn-send:hover { background: var(--main-600); }
 .btn-send:disabled { opacity: .3; cursor: not-allowed; }
@@ -1504,7 +1505,7 @@ body.task-panel-resizing {
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
-  transition: all .15s ease;
+  transition: all var(--motion-fast) ease;
 }
 .deep-research-toggle:hover:not(:disabled) {
   border-color: var(--main-200);
@@ -1585,7 +1586,7 @@ body.task-panel-resizing {
   border-radius: var(--radius-md);
   padding: 20px;
   cursor: pointer;
-  transition: border-color .2s ease, background-color .2s ease;
+  transition: border-color var(--motion-normal) ease, background-color var(--motion-normal) ease;
 }
 .kb-card:hover { border-color: var(--gray-200); background: var(--gray-10); }
 .kb-card.active { border-color: var(--main-500); box-shadow: 0 0 0 3px var(--main-50); }
@@ -1629,7 +1630,7 @@ body.task-panel-resizing {
 .file-table tr:hover td { background: var(--gray-25); }
 
 /* 可点击的文件行——只有文件名可点 */
-.file-row { cursor: pointer; transition: background-color .15s ease; }
+.file-row { cursor: pointer; transition: background-color var(--motion-fast) ease; }
 .file-row:hover td { background: var(--main-30) !important; }
 .file-row .file-icon { flex-shrink: 0; color: var(--gray-500); margin-right: 6px; vertical-align: -1px; }
 .file-row td:first-child { display: flex; align-items: center; font-weight: 500; }
@@ -1637,7 +1638,7 @@ body.task-panel-resizing {
   cursor: pointer;
   color: var(--main-color);
   text-decoration: none;
-  transition: text-decoration .15s ease;
+  transition: text-decoration var(--motion-fast) ease;
 }
 .file-name-cell:hover { text-decoration: underline; }
 
@@ -1651,7 +1652,7 @@ body.task-panel-resizing {
   color: var(--gray-500);
   border: none;
   border-radius: 6px;
-  transition: color .15s ease, background-color .15s ease;
+  transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease;
 }
 .btn-icon-danger:hover { color: var(--color-error-700); background: var(--color-error-50); }
 
@@ -1667,7 +1668,7 @@ body.task-panel-resizing {
   font-weight: 500;
   padding: 7px 14px;
   font-size: 13px;
-  transition: background-color .2s ease;
+  transition: background-color var(--motion-normal) ease;
 }
 .btn-danger-sm:hover { background: var(--color-error-500); }
 .btn-danger-sm:disabled { opacity: .45; cursor: not-allowed; }
@@ -1775,7 +1776,7 @@ body.task-panel-resizing {
   height: 100%;
   background: var(--main-500);
   border-radius: var(--radius-full);
-  transition: width .3s ease;
+  transition: width var(--motion-slow) ease;
 }
 .progress-fill.failed { background: var(--color-error-500); }
 /* 索引进度未上报时的呼吸动画（不确定态） */
@@ -1793,7 +1794,7 @@ body.task-panel-resizing {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, .3);
+  background: var(--scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1827,9 +1828,9 @@ body.task-panel-resizing {
   font-size: 14px;
   outline: none;
   color: var(--gray-1000);
-  transition: border-color .2s ease, box-shadow .2s ease;
+  transition: border-color var(--motion-normal) ease, box-shadow var(--motion-normal) ease;
 }
-.modal input:focus { border-color: var(--main-500); box-shadow: 0 0 0 3px var(--main-50); }
+.modal input:focus { border-color: var(--accent); box-shadow: var(--focus-ring); }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
 
 .model-config-close {
@@ -2071,7 +2072,7 @@ body.task-panel-resizing {
   cursor: pointer;
   color: var(--gray-600);
   font-size: 14px;
-  transition: border-color .2s ease, background-color .2s ease, color .2s ease;
+  transition: border-color var(--motion-normal) ease, background-color var(--motion-normal) ease, color var(--motion-normal) ease;
 }
 .file-label:hover { border-color: var(--main-500); background: var(--main-30); color: var(--main-color); }
 .file-label input[type="file"] { display: none; }
@@ -2439,7 +2440,7 @@ body.task-panel-resizing {
 .composer-control-group .ctx-ring-btn:disabled { opacity: .55; cursor: default; }
 .ctx-ring-svg circle { fill: none; stroke-width: 3; }
 .ctx-ring-track { stroke: var(--gray-200); }
-.ctx-ring-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .35s ease, stroke .2s ease; }
+.ctx-ring-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .35s ease, stroke var(--motion-normal) ease; }
 .ctx-ring-fill.is-warm { stroke: var(--orange); }
 .ctx-ring-fill.is-hot { stroke: var(--color-error-500); }
 .ctx-ring-label.is-warm { color: var(--orange); }

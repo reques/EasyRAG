@@ -5,6 +5,8 @@
       :aria-label="'检索范围 · ' + label" @click="toggle">
       <BookOpen :size="15" /><span>{{ label }}</span><ChevronDown :size="12" />
     </button>
+    <button v-if="scope.mode === 'selected'" type="button" class="clear" aria-label="恢复自动检索" title="恢复自动检索"
+      :disabled="disabled" @click="scope = { mode: 'auto' }; close()"><X :size="13" /></button>
     <section v-if="open" aria-label="知识库检索范围">
       <header>检索范围<button type="button" aria-label="关闭" @click="close"><X :size="14" /></button></header>
       <label>知识库
@@ -21,7 +23,8 @@
         <select :value="scope.file_id || ''" :disabled="disabled || loading"
           @change="scope = { ...scope, file_id: $event.target.value || null }">
           <option value="">全部文件</option>
-          <option v-for="file in files" :key="file.id" :value="file.id">{{ file.filename }}</option>
+          <option v-if="scope.file_id && !files.some(file => file.id === scope.file_id)" :value="scope.file_id" disabled>{{ loading ? '读取中…' : '文件不可用' }}</option>
+          <option v-for="file in files" :disabled="file.status !== 'completed'" :key="file.id" :value="file.id">{{ file.filename }}</option>
         </select>
       </label>
       <p v-if="error" role="alert">{{ error }}</p>
@@ -70,7 +73,7 @@ watch([() => scope.value.base_id, open], async ([id, visible], previous, onClean
   try {
     const [kb, docs] = await Promise.all([
       api.get('/knowledge/bases'),
-      id ? api.get('/knowledge/bases/' + id + '/files') : [],
+      id ? api.get('/knowledge/bases/' + encodeURIComponent(id) + '/files') : [],
     ])
     if (current) {
       bases.value = kb
@@ -91,6 +94,8 @@ button { background: transparent; border: none; cursor: pointer; display: inline
 .trigger:hover { background: var(--gray-50); }
 .trigger.chosen { color: var(--accent); background: var(--accent-soft); }
 .trigger span { max-width: 100px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.clear { padding-inline: 4px; border-radius: 6px; color: var(--accent); }
+.clear:hover { background: var(--gray-50); }
 section { position: absolute; bottom: calc(100% + 10px); left: 0; width: min(292px, 76vw); z-index: 30;
   display: grid; gap: 12px; padding: 15px; border: 1px solid var(--gray-150); background: var(--raised);
   box-shadow: 0 8px 32px #0002; border-radius: 14px; color: var(--gray-800); }

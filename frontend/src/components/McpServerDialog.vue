@@ -403,9 +403,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   display: inline-flex;
   align-items: center;
   padding: 2px;
-  transition: background .16s;
+  transition: background var(--motion-fast);
 }
-.mcp-switch-track > span { width: 16px; height: 16px; border-radius: 50%; background: var(--gray-0); transition: transform .16s; }
+.mcp-switch-track > span { width: 16px; height: 16px; border-radius: 50%; background: var(--gray-0); transition: transform var(--motion-fast); }
 .mcp-switch input:checked + .mcp-switch-track { background: var(--main-500); }
 .mcp-switch input:checked + .mcp-switch-track > span { transform: translateX(14px); }
 .mcp-switch:focus-within .mcp-switch-track { outline: 2px solid var(--main-500); outline-offset: 2px; }

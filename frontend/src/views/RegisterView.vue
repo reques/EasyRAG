@@ -19,9 +19,9 @@
       </label>
       <p v-if="error" role="alert" class="auth-error">{{ error }}</p>
       <p v-if="success" role="status" class="auth-success">{{ success }}</p>
-      <button type="submit" :disabled="loading" class="btn-primary">
+      <BaseButton type="submit" variant="primary" class="btn-primary" :loading="loading">
         {{ loading ? '注册中…' : '创建账户' }}
-      </button>
+      </BaseButton>
     </form>
     <p class="auth-footer">
       已有账户？<router-link to="/login">立即登录</router-link>
@@ -30,6 +30,7 @@
 </template>
 
 <script setup>
+import BaseButton from '../components/ui/BaseButton.vue'
 import { ref, reactive } from 'vue'
 import AuthLayout from '../components/AuthLayout.vue'
 import { useRouter } from 'vue-router'
