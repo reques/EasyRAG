@@ -15,7 +15,7 @@
   border-bottom: 1px solid var(--gray-150);
   gap: 10px;
 }
-.chat-main .home-theme { display: none; }
+.chat-main .session-toolbar .home-theme { display: none; }
 @media (min-width: 1061px) {
   .app-topbar.is-home { display: none; }
   .app-topbar.is-home + .main-content .home-theme { display: inline-flex; }
@@ -39,6 +39,7 @@
 .chat-main .chat-input--center { display: block; padding: 0; }
 .chat-main .chat-input:not(.chat-input--center) textarea { min-height: 48px; }
 .chat-main .chat-input-inner {
+  position: relative;
   container-type: inline-size;
   gap: 14px;
   padding: 14px 14px 10px;
@@ -48,8 +49,8 @@
   box-shadow: 0 0 0 5px var(--gray-10), 0 0 0 6px var(--gray-150), 0 9px 22px var(--shadow-0);
 }
 .chat-main .chat-input-inner:focus-within {
-  border-color: var(--gray-300);
-  box-shadow: 0 0 0 5px var(--gray-10), 0 0 0 6px var(--gray-200), 0 12px 30px var(--shadow-0);
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--gray-200));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 9%, transparent), 0 12px 30px var(--shadow-0);
 }
 .chat-main .chat-input textarea { padding: 3px 4px; min-height: 68px; max-height: 180px; line-height: 1.6; }
 .chat-main .chat-input textarea:focus-visible { outline: 0; }
@@ -84,3 +85,68 @@
 @container (max-width: 270px) {
   .chat-main .composer-control-group .ctx-ring-btn:disabled { display: none; }
 }
+
+.chat-main .chat-input { position: relative; }
+.chat-main .btn-send { position: relative; transition: background-color var(--motion-normal), color var(--motion-normal), scale var(--motion-press); }
+.chat-main .btn-send:enabled:not(.btn-stop) { background: var(--accent); color: var(--surface); }
+.chat-main .btn-send:enabled:hover { scale: 1.06; }
+.chat-main .btn-send:enabled:active { scale: .94; }
+.send-icon-enter-active, .send-icon-leave-active { transition: opacity var(--motion-fast), transform var(--motion-normal) var(--ease-out); }
+.send-icon-leave-active { position: absolute; }
+.send-icon-enter-from, .send-icon-leave-to { opacity: 0; transform: scale(.4) rotate(-25deg); }
+.selected-skill-row { position: relative; }
+.selected-skill-row:empty { display: none; }
+.skill-chip-move, .skill-chip-enter-active, .skill-chip-leave-active {
+  transition: transform var(--motion-normal) var(--ease-out), opacity var(--motion-fast);
+}
+.skill-chip-leave-active { position: absolute; pointer-events: none; }
+.skill-chip-enter-from, .skill-chip-leave-to { opacity: 0; transform: scale(.92); }
+.jump-latest {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-deep);
+  background: var(--raised);
+  color: var(--foreground);
+  font-size: 12px;
+}
+.jump-latest svg { color: var(--accent); }
+.jump-latest:hover { border-color: var(--accent); }
+.latest-enter-active, .latest-leave-active, .drop-enter-active, .drop-leave-active {
+  transition: opacity var(--motion-fast), transform var(--motion-normal) var(--ease-out);
+}
+.latest-enter-from, .latest-leave-to, .drop-enter-from, .drop-leave-to { opacity: 0; transform: translateY(6px); }
+.chat-drop {
+  position: absolute;
+  inset: 12px;
+  z-index: 20;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(5px);
+  border: 2px dashed var(--accent);
+  border-radius: 16px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+.chat-drop strong { font-size: 17px; }
+.chat-drop span { color: var(--gray-600); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .chat-main .btn-send:enabled:is(:hover, :active) { scale: 1; }
+}.task-panel.is-source { padding: 0; gap: 0; overflow: hidden; background: var(--surface); }
+.task-panel.is-source .task-panel-resizer { z-index: 2; }
+.fact-editor { display: grid; gap: 6px; font-size: 13px; }
+.fact-editor textarea { color: var(--foreground); background: var(--gray-10); font: inherit; padding: 10px; resize: vertical; border-radius: var(--radius-md); border: 1px solid var(--border); }
+.fact-editor small { text-align: right; color: var(--gray-500); }
+.fact-editor + [role="alert"] { color: var(--danger); }
+@media (hover: none) { .message-actions:has(.save-fact) { opacity: 1; } }

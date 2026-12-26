@@ -8,7 +8,10 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from sqlalchemy import select
+
 from app.memory.manager import (
+    add_user_fact,
     DuplicateUserFactError,
     delete_episode_memory,
     delete_user_fact,
@@ -19,6 +22,7 @@ from app.memory.manager import (
 from backend.server.utils.auth_middleware import get_current_user
 from backend.storage.postgres.manager import get_session
 from backend.storage.postgres.models_user import User
+from backend.storage.postgres.models_conversation import Conversation
 
 router = APIRouter(prefix="/memory", tags=["memory"])
 
@@ -67,6 +71,33 @@ async def list_facts(
     """列出当前用户的长期事实记忆。"""
     async with get_session() as session:
         return await list_user_fact_records(session, current_user.id, limit=limit)
+
+
+class UserFactCreate(UserFactUpdate):
+    source_conversation_id: uuid.UUID
+
+
+@router.post("/facts", response_model=UserFactResponse)
+async def create_fact(
+    payload: UserFactCreate,
+    current_user: User = Depends(get_current_user),
+):
+    """保存用户确认过的记忆，只允许关联自己的会话。"""
+    async with get_session() as session:
+        source_id = await session.scalar(
+            select(Conversation.id).where(
+                Conversation.id == payload.source_conversation_id,
+                Conversation.user_id == current_user.id,
+            )
+        )
+        if source_id is None:
+            raise HTTPException(status_code=404, detail="来源会话不存在或无法访问。")
+        record = await add_user_fact(
+            session, current_user.id, payload.fact, source_conversation_id=source_id
+        )
+        await session.commit()
+        await session.refresh(record)
+        return record
 
 
 @router.patch("/facts/{fact_id}", response_model=UserFactResponse)

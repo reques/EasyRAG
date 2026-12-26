@@ -2,9 +2,9 @@
   <section class="library" aria-label="文件管理">
     <div class="file-summary">
       <div class="kbw-heading-actions">
-        <button class="kbw-primary-button kb-fill" @click="emit('upload')" title="上传文件">
+        <BaseButton variant="primary" class="kb-fill" @click="emit('upload')" title="上传文件">
           <Upload :size="15" /> 上传
-        </button>
+        </BaseButton>
       </div>
       <div class="metrics" aria-label="知识库统计">
         <span><FileText /> {{ number(files.length) }} <small>文件</small></span>
@@ -137,6 +137,7 @@
           <span v-if="target.error_message" class="failed">{{ target.error_message }}</span>
         </div>
         <button :disabled="target.status !== 'completed'" @click="emit('preview', target)"><Eye />预览文件</button>
+        <button :disabled="target.status !== 'completed'" @click="emit('ask', target)"><MessagesSquare />基于此文件提问</button>
         <button @click="copyText(target.id, '文件 ID')"><Copy />复制文件 ID</button>
         <button :disabled="reindexing.includes(target.id)" @click="emit('reindex', target)"><RefreshCw />重新索引</button>
         <button class="danger" @click="emit('remove', target)"><Trash2 />删除文件</button>
@@ -153,11 +154,12 @@
 </template>
 
 <script setup>
+import BaseButton from './ui/BaseButton.vue'
 import { computed, nextTick, onDeactivated, ref, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import {
   ArrowDown, ArrowUp, ChevronsUpDown, CircleAlert, CircleCheck, Clock3, Copy, Cpu,
-  Database, Ellipsis, Eye, FileText, FileUp, Filter, Hash, ListRestart, LoaderCircle,
+  MessagesSquare, Database, Ellipsis, Eye, FileText, FileUp, Filter, Hash, ListRestart, LoaderCircle,
   Map as MapIcon, RefreshCw, ScanText, Search, SearchX, SquareCheck, Trash2, Upload, X,
 } from 'lucide-vue-next'
 import { fileExtension, filterFiles, parserDetails, parserLabel, stageLabel } from '../utils/kb-files.js'
@@ -169,7 +171,7 @@ const props = defineProps({
   success: String,
   error: String,
 })
-const emit = defineEmits(['upload', 'refresh', 'map', 'preview', 'reindex', 'remove', 'remove-all', 'notice'])
+const emit = defineEmits(['upload', 'refresh', 'map', 'preview', 'ask', 'reindex', 'remove', 'remove-all', 'notice'])
 const columns = [
   { key: 'filename', name: '文件名', sort: true },
   { key: 'char_count', name: '内容量', sort: true },

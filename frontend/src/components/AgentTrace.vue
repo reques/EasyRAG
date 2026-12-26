@@ -1,8 +1,10 @@
 <template>
   <section v-if="traceId || rows.length || running || error || (canObserve && streamId)" class="trace-process" aria-label="执行过程" :aria-busy="running">
     <div class="trace-heading">
-      <button v-if="rows.length || running" type="button" class="trace-toggle" :aria-expanded="open" @click="open = !open">
+      <button v-if="rows.length || running" type="button" class="trace-toggle" :aria-expanded="open" @click="toggleLog">
         <Loader2 v-if="running" :size="14" class="spin" />
+        <CircleAlert v-else-if="hasIssue" :size="14" class="trace-warning" />
+        <CheckCircle2 v-else-if="completed" :size="14" class="trace-success" />
         <span>{{ heading }}</span>
         <ChevronRight :size="14" class="trace-chevron" :class="{ expanded: open }" />
       </button>
@@ -26,13 +28,17 @@
             <CircleAlert v-else-if="['error', 'stopped', 'incomplete'].includes(row.status)" :size="15" />
             <component v-else :is="operationIcon(row)" :size="15" />
             <span>{{ row.label }}</span>
+            <CheckCircle2 v-if="row.status === 'completed'" :size="13" class="trace-success" />
+            <small v-if="row.ms != null" class="trace-time">{{ duration(row.ms) }}</small>
             <span v-if="worker(row)" class="trace-worker">{{ worker(row) }}</span>
             <ChevronRight :size="13" class="trace-chevron" :class="{ expanded: expanded.has(row.id) }" />
           </button>
           <div v-if="expanded.has(row.id)" class="trace-operation-details">
-            <div v-if="row.tool || row.ms != null" class="trace-caption">
-              <code v-if="row.tool">{{ row.tool }}</code>
-              <span v-if="row.ms != null">{{ row.ms >= 1000 ? (row.ms / 1000).toFixed(1) + ' 秒' : row.ms + ' 毫秒' }}</span>
+            <div v-if="row.tool" class="trace-caption">
+              <code>{{ row.tool }}</code>
+              <router-link v-if="row.tool.includes('__')" class="trace-service" :to="{ name: 'Mcp', query: { tool: row.tool } }">
+                {{ row.status === 'error' ? '检查 MCP 服务' : '查看 MCP 服务' }} <ArrowUpRight :size="13" />
+              </router-link>
             </div>
             <template v-if="row.retrieval">
               <b>{{ row.retrieval.retrieval_mode === 'hybrid' ? '混合检索' : '增强检索' }}</b>
@@ -54,10 +60,11 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import api from '../api'
-import { Activity, ArrowUpRight, BookOpen, Calculator, ChevronRight, CircleAlert, FilePenLine, FileText, Loader2, Search, Terminal, Wrench } from 'lucide-vue-next'
+import { Activity, CheckCircle2, ArrowUpRight, BookOpen, Calculator, ChevronRight, CircleAlert, FilePenLine, FileText, Loader2, Search, Terminal, Wrench } from 'lucide-vue-next'
 import { buildTraceRows, formatTraceValue } from '../utils/agent-trace.js'
 import { describeOperation, traceElapsed } from '../utils/trace-presentation.js'
 
+const emit = defineEmits(['inspect'])
 const props = defineProps({
   events: { type: Array, default: () => [] },
   elapsed: Number,
@@ -65,6 +72,7 @@ const props = defineProps({
   running: { type: Boolean, default: false },
   error: { type: String, default: '' },
   stopped: { type: Boolean, default: false },
+  reading: Boolean,
   streamId: { type: String, default: '' },
   canObserve: { type: Boolean, default: false },
   traceId: { type: String, default: '' },
@@ -94,25 +102,56 @@ async function loadObservability() {
     if (props.streamId === id) observabilityError.value = '无法读取此执行的观测信息'
   } finally { observabilityLoading.value = false }
 }
-const open = ref(true)
 const rows = computed(() => buildTraceRows(props.events).map(row =>
   row.kind === 'commentary' ? row : describeOperation(row, props)))
+const operations = computed(() => rows.value.filter(row => row.kind === 'operation'))
+const warnings = computed(() => operations.value.filter(row => ['error', 'incomplete', 'stopped'].includes(row.status)))
+const completed = computed(() => operations.value.filter(row => row.status === 'completed').length)
+const hasIssue = computed(() => !!props.error || props.stopped || warnings.value.length > 0)
+const manualOpen = ref(null)
+const open = computed(() => manualOpen.value ?? (props.running || hasIssue.value))
+// Leave the current log in place when the reader has scrolled up during a run.
+watch(() => props.running, running => {
+  if (!running && props.reading && manualOpen.value == null) manualOpen.value = true
+})
+const expanded = reactive(new Set())
+const seenWarnings = new Set()
+watch(warnings, issues => {
+  for (const row of issues) {
+    if (seenWarnings.has(row.id)) continue
+    seenWarnings.add(row.id)
+    expanded.add(row.id)
+    manualOpen.value = true
+  }
+}, { immediate: true })
+function toggleLog() {
+  manualOpen.value = !open.value
+  if (manualOpen.value) emit('inspect')
+}
+function toggle(id) {
+  if (expanded.has(id)) expanded.delete(id)
+  else {
+    expanded.add(id)
+    manualOpen.value = true
+    emit('inspect')
+  }
+}
+function duration(ms) {
+  return ms >= 1000 ? (ms / 1000).toFixed(1) + ' 秒' : ms + ' 毫秒'
+}
 const heading = computed(() => {
   const elapsed = traceElapsed(props.events, props.elapsed)
   if (props.running) {
-    const latest = props.events.at(-1)
-    const phase = latest?.metadata?.stage === 'generate' ? '正在生成回答' : ''
-    return [phase, elapsed && '已用时 ' + elapsed].filter(Boolean).join(' · ') || '正在处理'
+    const active = operations.value.filter(row => row.status === 'running')
+    const workers = new Set(active.map(worker).filter(Boolean))
+    const phase = props.events.at(-1)?.metadata?.stage === 'generate' ? '正在生成回答' : '正在执行'
+    const activity = workers.size > 1 ? workers.size + ' 个智能体并行执行' : phase
+    return [activity, elapsed && '已用时 ' + elapsed].filter(Boolean).join(' · ')
   }
-  const state = props.stopped ? '已停止' : props.error ? '执行中断' : ''
-  if (!elapsed) return state || '执行过程'
-  return (state ? state + ' · ' : '') + '用时 ' + elapsed
+  const state = props.stopped ? '已停止' : props.error ? '执行中断' : warnings.value.length ? '有 ' + warnings.value.length + ' 步异常' : ''
+  const count = completed.value ? '已完成 ' + completed.value + ' 步' : ''
+  return [state, count, elapsed && '用时 ' + elapsed].filter(Boolean).join(' · ') || '执行过程'
 })
-const expanded = reactive(new Set())
-function toggle(id) {
-  if (expanded.has(id)) expanded.delete(id)
-  else expanded.add(id)
-}
 function operationIcon(row) {
   if (row.event.type === 'code_execution') return Terminal
   if (row.event.type === 'file_operation') return FilePenLine
@@ -133,6 +172,12 @@ function worker(row) {
 .trace-observability { margin-top: 8px; }
 .trace-observability code { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 .trace-flow { margin: 14px 0 0; padding: 0; list-style: none; }
+.trace-flow > li, .trace-operation-details { animation: appear var(--motion-normal) var(--ease-out); }
+.trace-success { color: var(--green); animation: ui-pop var(--motion-dialog) var(--ease-out); }
+.trace-warning { color: var(--orange); }
+.trace-time { flex-shrink: 0; color: var(--gray-500); font-size: 11px; font-variant-numeric: tabular-nums; }
+.status-running .trace-operation-head > .spin { color: var(--accent); }
+.trace-worker { font-size: 11px; color: var(--accent); padding: 1px 6px; background: var(--accent-soft); border-radius: 6px; }
 .trace-flow > li + li { margin-top: 13px; }
 .trace-operation + .trace-operation { margin-top: 5px; }
 .trace-commentary-text { margin: 0; font-size: 14px; line-height: 1.85; color: var(--gray-800); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -141,10 +186,11 @@ function worker(row) {
 .trace-operation-head > span { min-width: 0; overflow-wrap: anywhere; }
 .trace-heading :is(button, a):hover, .trace-operation-head:hover, .trace-operation-head[aria-expanded=true], .status-running .trace-operation-head { color: var(--gray-900); }
 .trace-process :is(button, a):focus-visible { outline: 2px solid var(--gray-500); outline-offset: 3px; border-radius: 3px; }
-.trace-worker { font-size: 11px; }
 .trace-chevron { transition: transform .15s; }
 .trace-chevron.expanded { transform: rotate(90deg); }
 .trace-operation-details { margin: 6px 0 8px 7px; padding: 3px 0 3px 16px; border-left: 1px solid var(--gray-200); overflow-wrap: anywhere; }
+.trace-service { display: inline-flex; align-items: center; gap: 3px; color: var(--accent); text-decoration: none; }
+.trace-service:hover { text-decoration: underline; }
 .trace-caption { margin-bottom: 6px; }
 .trace-operation-details b { font-size: 12px; font-weight: 500; }
 .trace-operation-details pre { margin: 3px 0 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.7 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--gray-800); }

@@ -1,0 +1,46 @@
+/* 仅切换工作区内容，保留外层导航与缓存页面。 */
+.page-enter-active {
+  transition: opacity var(--motion-normal) var(--ease-standard), translate var(--motion-dialog) var(--ease-out);
+}
+.page-leave-active {
+  transition: opacity var(--motion-press) ease-out;
+  pointer-events: none;
+}
+.page-enter-from { opacity: 0; translate: 0 6px; }
+.page-leave-to { opacity: 0; }
+
+@keyframes ui-fade {
+  from { opacity: 0; }
+}
+@keyframes ui-surface {
+  from { opacity: 0; translate: 0 7px; scale: .98; }
+}
+@keyframes ui-pop {
+  from { opacity: 0; scale: .97; }
+}
+:is(.modal-overlay, .mcp-dialog-overlay, .mcp-catalog-overlay, .ev-modal-overlay, .artifact-preview-overlay),
+.ui-dialog::backdrop {
+  animation: ui-fade var(--motion-fast) ease-out;
+}
+:is(.modal, .mcp-dialog, .mcp-catalog, .ev-modal, .artifact-preview, .ui-dialog[open]) {
+  animation: ui-surface var(--motion-dialog) var(--ease-out);
+}
+:is(.conv-menu, .skill-dropdown, .model-dropdown, .ctx-ring-pop) {
+  transform-origin: bottom left;
+  animation: ui-pop var(--motion-normal) var(--ease-out);
+}
+.model-dropdown { transform-origin: bottom right; }
+.conv-menu { transform-origin: top left; }
+:where(.mcp-icon-action, .memory-card-actions button, .kbw-icon-button, .mcp-action) {
+  transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, dialog::backdrop {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+  .ui-button:enabled:active { scale: 1 !important; }
+  .chat-starter-grid > button:hover, .kbw-library-card:hover { transform: none !important; }
+}

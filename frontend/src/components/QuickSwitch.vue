@@ -7,11 +7,11 @@
           v-model="query"
           autofocus
           role="combobox"
-          aria-label="搜索页面、工作区或会话"
+          aria-label="搜索会话、工作区、知识库、文件或操作"
           aria-expanded="true"
           aria-controls="switch-results"
           :aria-activedescendant="results.length ? 'switch-option-' + active : undefined"
-          placeholder="搜索页面、工作区或会话…"
+          placeholder="搜索会话、工作区、知识库、文件或操作…"
           @keydown="navigate"
         />
         <button type="button" aria-label="关闭" @click="close"><X :size="16" /></button>
@@ -33,8 +33,9 @@
             <CornerDownLeft v-if="index === active" :size="14" />
           </div>
         </template>
-        <p v-if="!results.length" role="status">没有匹配的页面、工作区或会话</p>
+        <p v-if="!results.length && !loading" role="status">没有匹配项</p>
       </div>
+      <div class="catalog-state" role="status" v-if="loading || partial">{{ loading ? '正在搜索知识库与文件…' : '部分目录暂时无法读取，重新打开即可重试。' }}</div>
       <footer><kbd>↑</kbd><kbd>↓</kbd> 选择 <kbd>Enter</kbd> 打开 <kbd>Esc</kbd> 关闭</footer>
     </div>
   </dialog>
@@ -42,23 +43,67 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { CornerDownLeft, Folder, MessageSquare, Plus, Search, X } from 'lucide-vue-next'
+import api from '../api'
+import { Archive, FileText, LibraryBig, ListChecks, PanelsTopLeft, Settings, CornerDownLeft, Folder, MessageSquare, Plus, Search, X } from 'lucide-vue-next'
 import { useChatStore } from '../stores/chat'
 
 const props = defineProps({ pages: { type: Array, required: true } })
-const emit = defineEmits(['page', 'chat', 'create'])
+const emit = defineEmits(['page', 'chat', 'create', 'command', 'knowledge'])
 const store = useChatStore()
 const dialog = ref(null)
 const list = ref(null)
 const visible = ref(false)
 const query = ref('')
 const active = ref(0)
+const catalog = ref([])
+const loading = ref(false)
+const partial = ref(false)
+const commands = [
+  ['tasks', '打开任务中心', '后台任务 progress', ListChecks],
+  ['settings', '打开设置', '账户 settings', Settings],
+  ['archives', '查看归档会话', '历史 archive', Archive],
+  ['reset', '恢复默认侧栏布局', '重置宽度 reset', PanelsTopLeft],
+]
+
+// Fetch at most three directories at once, once per search session.
+watch(() => visible.value && !!query.value.trim(), (search, _, cleanup) => {
+  catalog.value = []
+  loading.value = search
+  partial.value = false
+  if (!search) return
+  const controller = new AbortController()
+  const { signal } = controller
+  const timer = setTimeout(async () => {
+    try {
+      const bases = await api.get('/knowledge/bases', undefined, signal)
+      if (signal.aborted) return
+      catalog.value = bases.map(b => ({ id: b.id, name: b.name, files: [] }))
+      const queue = [...catalog.value]
+      async function worker() {
+        while (queue.length && !signal.aborted) {
+          const base = queue.shift()
+          try {
+            const files = await api.get('/knowledge/bases/' + encodeURIComponent(base.id) + '/files', undefined, signal)
+            if (!signal.aborted) base.files = files.filter(f => f.status === 'completed')
+          } catch { if (!signal.aborted) partial.value = true }
+        }
+      }
+      await Promise.all(Array.from({ length: 3 }, worker))
+    } catch { if (!signal.aborted) partial.value = true }
+    finally { if (!signal.aborted) loading.value = false }
+  }, 220)
+  cleanup(() => { clearTimeout(timer); controller.abort() })
+})
+
 const results = computed(() => {
   if (!visible.value) return []
   const term = query.value.trim().toLowerCase()
   const matches = (...values) => values.some(value => String(value ?? '').toLowerCase().includes(term))
   const found = []
   if (matches('新建会话', 'new')) found.push({ key: 'new', label: '新建会话', icon: Plus, group: '快捷操作', action: 'create' })
+  for (const [value, label, alias, icon] of commands) {
+    if (matches(label, alias)) found.push({ key: value, label, icon, group: '快捷操作', action: 'command', value })
+  }
   for (const page of props.pages) {
     if (matches(page.label, page.path, page.title)) {
       found.push({ ...page, key: page.path, group: '页面', action: 'page', value: page.path })
@@ -82,10 +127,26 @@ const results = computed(() => {
     })
     if (!term && found.length >= 12) break
   }
+  for (const base of catalog.value) {
+    if (matches(base.name)) found.push({ key: 'kb-' + base.id, group: '知识库', icon: LibraryBig,
+      label: base.name, action: 'knowledge', value: { kb: base.id, tab: 'files' } })
+  }
+  for (const base of catalog.value) {
+    for (const file of base.files) {
+      if (matches(file.filename)) found.push({ key: 'file-' + file.id, group: '文件', icon: FileText,
+        label: file.filename, detail: base.name, action: 'knowledge', value: { kb: base.id, tab: 'files', file: file.id } })
+    }
+  }
   return found
 })
 
-watch(results, () => {
+watch(results, (items, previous) => {
+  const selected = previous[active.value]?.key
+  const index = items.findIndex(item => item.key === selected)
+  if (index >= 0) active.value = index
+  else active.value = 0
+})
+watch(query, () => {
   active.value = 0
   if (list.value) list.value.scrollTop = 0
 })
@@ -152,6 +213,7 @@ dialog::backdrop { background: rgb(22 24 36 / 22%); backdrop-filter: blur(2px); 
 .switch-option[aria-selected=true] svg { color: var(--accent); }
 small { color: var(--gray-600); max-width: 36%; }
 p { padding: 40px 0; color: var(--gray-500); text-align: center; }
+.catalog-state { padding:8px 16px; color:var(--gray-500); font-size:12px; }
 footer { padding: 11px 16px; border-top: 1px solid var(--gray-150); font-size: 12px; color: var(--gray-600); gap: 5px; }
 kbd { padding: 0 5px; border: 1px solid var(--gray-150); border-radius: 4px; font: 11px/19px var(--font-sans); }
 kbd:nth-child(n+3) { margin-left: 8px; }

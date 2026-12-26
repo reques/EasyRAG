@@ -7,31 +7,16 @@
             <h1>知识库</h1>
             <p>管理文档和知识图谱，测试检索效果。</p>
           </div>
-          <button class="kbw-primary-button" @click="showCreate = true">
+          <BaseButton variant="primary" class="kbw-primary-button" @click="showCreate = true">
             <Plus :size="15" /> 新建知识库
-          </button>
+          </BaseButton>
         </header>
 
-        <section class="kbw-overview-grid" aria-label="知识库概览">
-          <article>
-            <i class="kbw-overview-icon"><Database :size="16" /></i>
-            <span>知识库总数</span>
-            <strong>{{ kbList.length }}</strong>
-            <small>当前账号可访问</small>
-          </article>
-          <article>
-            <i class="kbw-overview-icon"><CalendarDays :size="16" /></i>
-            <span>最近创建</span>
-            <strong>{{ recentlyCreatedCount }}</strong>
-            <small>近 30 天</small>
-          </article>
-          <article>
-            <i class="kbw-overview-icon"><FileStack :size="16" /></i>
-            <span>支持扩展名</span>
-            <strong>{{ ACCEPT_EXTS.length }}</strong>
-            <small>文档与常见图片</small>
-          </article>
-        </section>
+        <BaseOverview class="kbw-overview-grid" aria-label="知识库概览" :loading="loading && !kbList.length" :items="[
+          { icon: Database, label: '可用知识库', value: kbList.length },
+          { icon: CalendarDays, label: '近 30 天新建', value: recentlyCreatedCount },
+          { icon: FileStack, label: '支持格式', value: ACCEPT_EXTS.length, fixed: true },
+        ]" />
 
         <section class="kbw-catalog-section">
           <div class="kbw-section-heading">
@@ -40,10 +25,7 @@
               <p>{{ filteredKbs.length }} 个结果</p>
             </div>
             <div class="kbw-catalog-tools">
-              <label class="kbw-search-box">
-                <Search :size="15" />
-                <input v-model="catalogQuery" type="search" aria-label="搜索知识库" placeholder="搜索名称或描述" />
-              </label>
+              <BaseSearch v-model="catalogQuery" label="搜索知识库" placeholder="搜索名称或描述" />
               <div class="kbw-view-switch" role="group" aria-label="显示方式">
                 <button title="卡片视图" aria-label="卡片视图" :aria-pressed="!listView" @click="listView = false"><LayoutGrid :size="16" /></button>
                 <button title="列表视图" aria-label="列表视图" :aria-pressed="listView" @click="listView = true"><List :size="17" /></button>
@@ -51,31 +33,22 @@
             </div>
           </div>
 
-          <div v-if="loading" class="kbw-state-card">
-            <LoaderCircle :size="22" class="spin" />
-            <strong>正在加载知识库</strong>
-            <span>正在读取当前账号可访问的目录。</span>
-          </div>
-          <div v-else-if="catalogError" class="kbw-state-card is-error">
-            <CircleAlert :size="22" />
-            <strong>知识库加载失败</strong>
-            <span>{{ catalogError }}</span>
-            <button class="kbw-secondary-button" @click="loadKbs">重新加载</button>
-          </div>
-          <div v-else-if="kbList.length === 0" class="kbw-state-card">
-            <Database :size="24" />
-            <strong>还没有知识库</strong>
-            <span>新建一个知识库，然后上传可供 Agent 检索的资料。</span>
-            <button class="kbw-primary-button" @click="showCreate = true">
+          <BaseState v-if="loading && !kbList.length" loading
+            title="正在加载知识库" description="正在读取当前账号可访问的目录。" />
+          <BaseState v-else-if="catalogError" error
+            title="知识库加载失败" :description="catalogError">
+            <BaseButton class="kbw-secondary-button" @click="loadKbs">重新加载</BaseButton>
+          </BaseState>
+          <BaseState v-else-if="kbList.length === 0" :icon="Database"
+            title="还没有知识库" description="新建一个知识库，然后上传可供 Agent 检索的资料。">
+            <BaseButton variant="primary" class="kbw-primary-button" @click="showCreate = true">
               <Plus :size="14" /> 新建知识库
-            </button>
-          </div>
-          <div v-else-if="filteredKbs.length === 0" class="kbw-state-card">
-            <SearchX :size="24" />
-            <strong>没有匹配结果</strong>
-            <span>换一个关键词，或清空当前搜索条件。</span>
-            <button class="kbw-secondary-button" @click="catalogQuery = ''">清空搜索</button>
-          </div>
+            </BaseButton>
+          </BaseState>
+          <BaseState v-else-if="filteredKbs.length === 0" :icon="SearchX"
+            title="没有匹配结果" description="换一个关键词，或清空当前搜索条件。">
+            <BaseButton class="kbw-secondary-button" @click="catalogQuery = ''">清空搜索</BaseButton>
+          </BaseState>
           <div v-else class="kbw-library-grid" :class="{ 'as-list': listView }">
             <button
               v-for="kb in filteredKbs"
@@ -117,20 +90,13 @@
     <template v-else>
       <header class="kb-header">
         <div class="kb-path">
-          <button title="返回知识库列表" aria-label="返回知识库列表" @click="leaveKb">知识库</button>
+          <button title="返回知识库列表" aria-label="返回知识库列表" @click="leaveKb"><ArrowLeft class="kb-back" :size="16" /><span>知识库</span></button>
           <ChevronRight :size="15" />
           <h1 :title="activeKb.description || activeKb.name">{{ activeKb.name }}</h1>
         </div>
-        <nav class="kbw-tabs" aria-label="知识库功能">
-          <button v-for="tab in tabItems" :key="tab.id"
-            :class="{ active: currentTabGroup === tab.id }"
-            :aria-current="currentTabGroup === tab.id ? 'page' : undefined"
-            @click="selectTab(tab.id)">
-            {{ tab.label }}
-          </button>
-        </nav>
+        <BaseTabs class="kbw-tabs" aria-label="知识库功能" :items="tabItems" :active="currentTabGroup" @select="selectTab" />
         <div class="kb-actions">
-          <button title="在当前知识库提问" aria-label="在当前知识库提问" @click="askKnowledge"><Sparkles :size="14" /><span>提问</span></button>
+          <button title="在当前知识库提问" aria-label="在当前知识库提问" @click="askKnowledge()"><Sparkles :size="14" /><span>提问</span></button>
           <button title="复制 ID" aria-label="复制 ID" @click="copyKbId"><Copy :size="14" /><span>复制 ID</span></button>
           <button class="kb-fill" title="配置知识库" aria-label="配置知识库" @click="openEditKb"><Pencil :size="14" /><span>配置</span></button>
         </div>
@@ -140,12 +106,12 @@
         <button :aria-pressed="activeTab === 'benchmarks'" @click="selectTab('benchmarks')">评估基准</button>
       </nav>
 
-      <main class="kbw-detail-scroll" :class="{ 'kb-files-page': activeTab === 'files' }">
+      <main ref="detailScroll" class="kbw-detail-scroll" :class="{ 'kb-files-page': activeTab === 'files' }">
         <KnowledgeFiles v-show="activeTab === 'files'" :key="activeKb.id"
           :files="fileList" :loading="filesLoading" :reindexing="reindexingIds"
           :success="deleteSuccess" :error="filesError"
           @upload="showUpload = true" @refresh="loadFiles()" @map="selectTab('map')"
-          @preview="openPreview" @reindex="reindexFile" @remove="confirmDelete"
+          @preview="openPreview" @ask="askKnowledge({ fileId: $event.id })" @reindex="reindexFile" @remove="confirmDelete"
           @remove-all="confirmDeleteAllFiles" @notice="notify" />
 
         <section v-if="activeTab === 'retrieval'" class="kbw-workspace-section">
@@ -209,10 +175,9 @@
                   </select>
                 </label>
               </div>
-              <button class="kbw-primary-button is-wide" :disabled="retrievalLoading" @click="runRetrievalPreview">
-                <LoaderCircle v-if="retrievalLoading" :size="14" class="spin" />
-                <Play v-else :size="14" /> {{ retrievalLoading ? '检索中' : '开始测试' }}
-              </button>
+              <BaseButton variant="primary" class="kbw-primary-button is-wide" @click="runRetrievalPreview" :loading="retrievalLoading">
+                <template #icon><Play :size="14" /></template> {{ retrievalLoading ? '检索中' : '开始测试' }}
+              </BaseButton>
             </article>
 
             <article class="kbw-panel-card kbw-contract-card">
@@ -243,7 +208,7 @@
               <CircleAlert :size="28" />
               <strong>检索失败</strong>
               <span>{{ retrievalError }}</span>
-              <button class="kbw-secondary-button" @click="runRetrievalPreview">重新测试</button>
+              <BaseButton class="kbw-secondary-button" @click="runRetrievalPreview">重新测试</BaseButton>
             </div>
             <div v-else-if="!hasRetrievalResult" class="kbw-result-empty">
               <Waypoints :size="28" />
@@ -328,7 +293,11 @@
                     <span v-if="doc.graph_entities?.length" class="kbw-path-tag">图谱实体：{{ doc.graph_entities.join('、') }}</span>
                     <span v-if="doc.score != null" class="kbw-path-tag">相似度 {{ formatSimilarity(doc.score) }}</span>
                   </div>
-                  <p>{{ doc.content }}</p>
+                  <GraphPassage :hit="doc" :entities="entityIndex" @focus="locateEntity" />
+                  <div v-if="linkedFile(doc)" class="hit-actions">
+                    <button @click="previewHit(doc)"><FileText :size="14" />查看原文</button>
+                    <button @click="askKnowledge({ fileId: linkedFile(doc), prompt: retrievalRun.query })"><Sparkles :size="14" />基于此文件提问</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -351,7 +320,13 @@
                     <strong>{{ retrievalRun.mode === 'hybrid' ? Number(hit.score).toFixed(4) : formatSimilarity(hit.score) }}</strong>
                   </div>
                 </header>
-                <p>{{ hit.content || '该分块没有可展示的正文。' }}</p>
+                <GraphPassage :hit="hit" :entities="entityIndex" @focus="locateEntity" />
+                <div class="hit-actions">
+                  <button v-if="linkedFile(hit)" @click="previewHit(hit)"><FileText :size="14" />查看原文</button>
+                  <button @click="askKnowledge({ fileId: linkedFile(hit), prompt: retrievalRun.query })">
+                    <Sparkles :size="14" />{{ linkedFile(hit) ? '基于此文件提问' : '在知识库中提问' }}
+                  </button>
+                </div>
                 <footer v-if="hit.section_path || hit.retrieval_path">
                   <span v-if="hit.section_path">章节：{{ hit.section_path }}</span>
                   <span v-if="hit.retrieval_path">路径：{{ hit.retrieval_path }}</span>
@@ -370,7 +345,10 @@
             </div>
             <div class="kbw-heading-actions">
               <span v-if="filteredGraphData" class="kbw-module-status"><CheckCircle2 :size="14" /> {{ filteredGraphData.entities.length }} 实体 · {{ filteredGraphData.relations.length }} 关系</span>
-              <button type="button" class="kbw-secondary-button" @click="loadGraph"><RefreshCw :size="14" /> 刷新</button>
+              <BaseButton class="build-graph" :disabled="!!graphJob" @click="buildDialog = true">
+                <Network :size="14" />{{ graphJob ? graphJob.message : '构建图谱' }}
+              </BaseButton>
+              <BaseButton class="kbw-secondary-button" @click="loadGraph"><RefreshCw :size="14" /> 刷新</BaseButton>
             </div>
           </div>
 
@@ -424,13 +402,24 @@
                   <i :style="{ background: color }"></i>{{ type }}
                 </span>
               </div>
-              <div v-if="graphNodeDetail" class="kbw-node-detail">
+              <div v-if="graphNodeDetail" ref="nodeCard" tabindex="-1" class="kbw-node-detail">
                 <strong>{{ graphNodeDetail.label }}</strong>
                 <span class="kbw-node-type" :style="{ color: entityColor(graphNodeDetail.type) }">{{ graphNodeDetail.type }}</span>
                 <div v-if="graphNodeDetail.source_file" class="kbw-node-source">
                   <i :style="{ background: fileColor(graphNodeDetail.source_file) }"></i>{{ graphNodeDetail.source_file }}
                 </div>
                 <p v-if="graphNodeDetail.description" class="kbw-node-desc">{{ graphNodeDetail.description }}</p>
+                <div class="entity-evidence">
+                  <small v-if="entityRecord?.source_chunks">来源分块 · {{ entityRecord.source_chunks }}</small>
+                  <button v-for="(hit, i) in passages" :key="i" class="entity-snippet" :disabled="!linkedFile(hit)" @click="previewHit(hit)">
+                    {{ hit.chunk_index != null ? '分块 ' + hit.chunk_index + ' · ' : '' }}{{ hit.content }}
+                  </button>
+                  <div class="hit-actions">
+                    <button v-if="entityFile" @click="previewHit({ file_id: entityFile, content: passages[0]?.content })">查看原文</button>
+                    <button @click="askEntity"><Sparkles :size="13" />{{ entityFile ? '基于文档提问' : '在库中提问' }}</button>
+                    <button v-if="retrievalRun" @click="selectTab('retrieval')">返回检索</button>
+                  </div>
+                </div>
                 <div class="kbw-node-neighbors">
                   <div class="kbw-neighbors-head">
                     <span>关联关系</span>
@@ -445,6 +434,7 @@
                       :key="ni"
                       class="kbw-neighbor-item"
                       :title="(n.relation_description || '') + (n.source_file ? ' · 来自：' + n.source_file : '')"
+                      role="button" tabindex="0" @keydown.enter.prevent="focusNeighbor(n)" @keydown.space.prevent="focusNeighbor(n)"
                       @click="focusNeighbor(n)"
                     >
                       <span class="kbw-neighbor-arrow" :class="n.direction">{{ n.direction === 'out' ? '→' : '←' }}</span>
@@ -507,12 +497,12 @@
               <p>绑定评测数据集与指标组合，一键运行可复现的 RAG 评估。</p>
             </div>
             <div class="kbw-heading-actions">
-              <button class="kbw-secondary-button" :disabled="benchLoading" @click="loadBenchmarkData()">
-                <RefreshCw :size="14" :class="{ spin: benchLoading }" /> 刷新
-              </button>
-              <button class="kbw-primary-button" @click="openBenchmarkCreate">
+              <BaseButton class="kbw-secondary-button" @click="loadBenchmarkData()" :loading="benchLoading">
+                <template #icon><RefreshCw :size="14" /></template> 刷新
+              </BaseButton>
+              <BaseButton variant="primary" class="kbw-primary-button" @click="openBenchmarkCreate">
                 <Plus :size="14" /> 新建基准
-              </button>
+              </BaseButton>
             </div>
           </div>
 
@@ -551,7 +541,7 @@
               <FileQuestion :size="28" />
               <strong>还没有评估基准</strong>
               <span>先在「RAG 评估」页保存评测集，再点「新建基准」把数据集与指标组合保存为可复用标准。</span>
-              <button class="kbw-secondary-button" @click="selectTab('evaluation')">去准备评测集</button>
+              <BaseButton class="kbw-secondary-button" @click="selectTab('evaluation')">去准备评测集</BaseButton>
             </div>
 
             <div v-else class="kbw-table-wrap">
@@ -621,169 +611,154 @@
       </main>
     </template>
 
-    <div v-if="moduleNotice" class="kbw-toast" role="status">
-      <Info :size="15" /> {{ moduleNotice }}
-    </div>
+    <BaseDialog v-if="showCreate" class="kbw-modal" title="新建知识库" :icon="Database" :locked="creating" @cancel="showCreate = false">
+      <template #description>创建后即可进入详情页上传文件。</template>
+      <label class="kbw-field">
+        <span>名称</span>
+        <input v-model="newKb.name" autofocus type="text" maxlength="80" placeholder="例如：产品技术文档" @keyup.enter="createKb" />
+      </label>
+      <label class="kbw-field">
+        <span>描述（可选）</span>
+        <textarea v-model="newKb.description" rows="3" maxlength="300" placeholder="说明这个知识库收录什么内容"></textarea>
+      </label>
+      <p v-if="createError" class="kbw-form-error" role="alert">{{ createError }}</p>
+      <template #actions>
+        <BaseButton class="kbw-secondary-button" :disabled="creating" @click="showCreate = false">取消</BaseButton>
+        <BaseButton variant="primary" class="kbw-primary-button" :disabled="!newKb.name.trim()" @click="createKb" :loading="creating">
+          <template #icon><Plus :size="14" /></template> {{ creating ? '创建中' : '创建知识库' }}
+        </BaseButton>
+      </template>
+    </BaseDialog>
 
-    <div v-if="showCreate" class="modal-overlay" @click.self="showCreate = false">
-      <div class="modal kbw-modal">
-        <div class="kbw-modal-heading">
-          <div><span><Database :size="18" /></span><div><h3>新建知识库</h3><p>创建后即可进入详情页上传文件。</p></div></div>
-          <button @click="showCreate = false"><X :size="17" /></button>
-        </div>
-        <label class="kbw-field">
-          <span>名称</span>
-          <input v-model="newKb.name" type="text" maxlength="80" placeholder="例如：产品技术文档" @keyup.enter="createKb" />
-        </label>
-        <label class="kbw-field">
-          <span>描述（可选）</span>
-          <textarea v-model="newKb.description" rows="3" maxlength="300" placeholder="说明这个知识库收录什么内容"></textarea>
-        </label>
-        <p v-if="createError" class="kbw-form-error">{{ createError }}</p>
-        <div class="modal-actions">
-          <button class="kbw-secondary-button" @click="showCreate = false">取消</button>
-          <button class="kbw-primary-button" :disabled="creating || !newKb.name.trim()" @click="createKb">
-            <LoaderCircle v-if="creating" :size="14" class="spin" />
-            <Plus v-else :size="14" /> {{ creating ? '创建中' : '创建知识库' }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <BaseDialog v-if="showEdit" class="kbw-modal" title="编辑知识库" :icon="Pencil" :locked="saving" @cancel="showEdit = false">
+      <template #description>修改「{{ activeKb?.name }}」的名称与描述。</template>
+      <label class="kbw-field">
+        <span>名称</span>
+        <input v-model="editForm.name" autofocus type="text" maxlength="80" placeholder="例如：产品技术文档" @keyup.enter="saveKb" />
+      </label>
+      <label class="kbw-field">
+        <span>描述（可选）</span>
+        <textarea v-model="editForm.description" rows="3" maxlength="300" placeholder="说明这个知识库收录什么内容"></textarea>
+      </label>
+      <p v-if="editError" class="kbw-form-error" role="alert">{{ editError }}</p>
+      <template #actions>
+        <BaseButton variant="destructive" class="kbw-secondary-button is-danger kb-delete" :disabled="saving" @click="showEdit = false; confirmDeleteKb()">
+          <Trash2 :size="14" /> 删除知识库
+        </BaseButton>
+        <BaseButton class="kbw-secondary-button" :disabled="saving" @click="showEdit = false">取消</BaseButton>
+        <BaseButton variant="primary" class="kbw-primary-button" :disabled="!editForm.name.trim()" @click="saveKb" :loading="saving">
+          <template #icon><CheckCircle2 :size="14" /></template> {{ saving ? '保存中' : '保存修改' }}
+        </BaseButton>
+      </template>
+    </BaseDialog>
 
-    <div v-if="showEdit" class="modal-overlay" @click.self="showEdit = false">
-      <div class="modal kbw-modal">
-        <div class="kbw-modal-heading">
-          <div><span><Pencil :size="18" /></span><div><h3>编辑知识库</h3><p>修改「{{ activeKb?.name }}」的名称与描述。</p></div></div>
-          <button @click="showEdit = false"><X :size="17" /></button>
-        </div>
-        <label class="kbw-field">
-          <span>名称</span>
-          <input v-model="editForm.name" type="text" maxlength="80" placeholder="例如：产品技术文档" @keyup.enter="saveKb" />
-        </label>
-        <label class="kbw-field">
-          <span>描述（可选）</span>
-          <textarea v-model="editForm.description" rows="3" maxlength="300" placeholder="说明这个知识库收录什么内容"></textarea>
-        </label>
-        <p v-if="editError" class="kbw-form-error">{{ editError }}</p>
-        <div class="modal-actions">
-          <button class="kbw-secondary-button is-danger kb-delete" :disabled="saving" @click="showEdit = false; confirmDeleteKb()">
-            <Trash2 :size="14" /> 删除知识库
-          </button>
-          <button class="kbw-secondary-button" @click="showEdit = false">取消</button>
-          <button class="kbw-primary-button" :disabled="saving || !editForm.name.trim()" @click="saveKb">
-            <LoaderCircle v-if="saving" :size="14" class="spin" />
-            <CheckCircle2 v-else :size="14" /> {{ saving ? '保存中' : '保存修改' }}
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="showUpload" class="modal-overlay" @click.self="closeUpload">
-      <div class="modal kbw-modal">
-        <div class="kbw-modal-heading">
-          <div><span><FileUp :size="18" /></span><div><h3>上传文件</h3><p>上传到「{{ activeKb?.name }}」</p></div></div>
-          <button @click="closeUpload"><X :size="17" /></button>
-        </div>
-        <label
-          class="file-label kbw-dropzone"
-          :class="{ 'file-label--dragover': dragOver, 'file-label--has-file': uploadFiles.length }"
-          @dragover.prevent="onDragOver"
-          @dragleave.prevent="onDragLeave"
-          @drop.prevent="onDrop"
-        >
-          <input type="file" multiple :disabled="uploading" :accept="ACCEPT_EXTS.join(',')" aria-label="选择上传文件" @change="onFileSelect" />
-          <span v-if="!uploadFiles.length" class="file-label-hint">
-            <UploadCloud :size="23" class="file-label-icon" />
-            <strong>{{ dragOver ? '松开以上传' : '点击选择或拖拽文件到这里' }}</strong>
-            <em>支持一次选择/拖拽多个文件 · TXT、MD、PDF、DOCX 与常见图片</em>
-          </span>
-          <span v-else class="kbw-selected-files">
-            <span v-for="(item, fi) in uploadFiles" :key="fi" class="kbw-selected-file" :class="'is-' + item.status">
-              <FileText :size="18" />
-              <span class="kbw-selected-file-text">
-                <strong>{{ item.file.name }}</strong>
-                <small>{{ uploadFileStatusLabel(item) }}</small>
-              </span>
-              <span v-if="item.status === 'done'" class="kbw-file-state is-ok">完成</span>
-              <span v-else-if="item.status === 'failed'" class="kbw-file-state is-error">失败</span>
-              <button
-                v-if="!uploading && item.status !== 'done'"
-                type="button"
-                class="kbw-file-remove"
-                :title="`移除 ${item.file.name}`"
-                @click.stop.prevent="removeUploadFile(fi)"
-              ><X :size="12" /></button>
+    <BaseDialog v-if="buildDialog" title="构建知识图谱" :icon="Network" @cancel="buildDialog = false">
+      将对「{{ activeKb.name }}」已入库的分块调用模型抽取实体和关系，可能产生模型费用。构建期间可以继续使用其他页面。
+      <template #actions>
+        <BaseButton autofocus @click="buildDialog = false">取消</BaseButton>
+        <BaseButton variant="primary" @click="buildGraph">开始构建</BaseButton>
+      </template>
+    </BaseDialog>
+    <BaseDialog v-if="showUpload" class="kbw-modal" title="上传文件" :icon="FileUp" @cancel="closeUpload">
+      <template #description>上传到「{{ activeKb?.name }}」</template>
+      <label
+        class="file-label kbw-dropzone"
+        :class="{ 'file-label--dragover': dragOver, 'file-label--has-file': uploadFiles.length }"
+        @dragover.prevent="onDragOver"
+        @dragleave.prevent="onDragLeave"
+        @drop.prevent="onDrop"
+      >
+        <input type="file" multiple :disabled="uploading" :accept="ACCEPT_EXTS.join(',')" aria-label="选择上传文件" @change="onFileSelect" />
+        <span v-if="!uploadFiles.length" class="file-label-hint">
+          <UploadCloud :size="23" class="file-label-icon" />
+          <strong>{{ dragOver ? '松开以上传' : '点击选择或拖拽文件到这里' }}</strong>
+          <em>支持一次选择/拖拽多个文件 · TXT、MD、PDF、DOCX 与常见图片</em>
+        </span>
+        <span v-else class="kbw-selected-files">
+          <span v-for="(item, fi) in uploadFiles" :key="fi" class="kbw-selected-file" :class="'is-' + item.status">
+            <FileText :size="18" />
+            <span class="kbw-selected-file-text">
+              <strong>{{ item.file.name }}</strong>
+              <small>{{ uploadFileStatusLabel(item) }}</small>
             </span>
-            <em class="kbw-selected-count">共 {{ uploadFiles.length }} 个文件，并行上传</em>
+            <span v-if="item.status === 'done'" class="kbw-file-state is-ok">完成</span>
+            <span v-else-if="item.status === 'failed'" class="kbw-file-state is-error">失败</span>
+            <button
+              v-if="!uploading && item.status !== 'done'"
+              type="button"
+              class="kbw-file-remove"
+              :title="`移除 ${item.file.name}`"
+              @click.stop.prevent="removeUploadFile(fi)"
+            ><X :size="12" /></button>
           </span>
-        </label>
-        <div class="kbw-parser-picker">
-          <div class="kbw-parser-picker-heading">
-            <strong>文档解析器</strong>
-            <span>图片和 PDF · {{ engineLabel }}</span>
-          </div>
-          <div class="kbw-parser-options" role="radiogroup" aria-label="选择文档解析器">
-            <label
-              v-for="option in parserOptions"
-              :key="option.value"
-              :class="[
-                'kbw-parser-option',
-                { 'is-selected': uploadParserChoice === option.value, 'is-disabled': !parserOptionAvailable(option.value) },
-              ]"
-            >
-              <input
-                v-model="uploadParserChoice"
-                type="radio"
-                name="document-parser"
-                :value="option.value"
-                :disabled="uploading || !parserOptionAvailable(option.value)"
-              />
-              <span><strong>{{ option.label }}</strong><small>{{ option.description }}</small></span>
-            </label>
-          </div>
+          <em class="kbw-selected-count">共 {{ uploadFiles.length }} 个文件，并行上传</em>
+        </span>
+      </label>
+      <div class="kbw-parser-picker">
+        <div class="kbw-parser-picker-heading">
+          <strong>文档解析器</strong>
+          <span>图片和 PDF · {{ engineLabel }}</span>
         </div>
-        <div v-if="uploading || uploadPhase !== 'idle'" class="upload-progress">
-          <div class="upload-progress-label"><span>{{ progressLabel }}</span><span>{{ displayProgress }}%</span></div>
-          <div class="progress-track">
-            <div
-              class="progress-fill"
-              :class="{ indeterminate: uploadPhase === 'indexing' && indexProgress === 0, failed: uploadPhase === 'failed' }"
-              :style="{ width: `${displayProgress}%` }"
-            ></div>
-          </div>
-          <div v-if="uploadParser?.parser_name" class="kbw-upload-parser" :title="parserDetails(uploadParser)">
-            <span>当前解析器</span>
-            <strong>{{ parserLabel(uploadParser) }}</strong>
-            <small v-if="uploadParser.parser_version">v{{ uploadParser.parser_version }}</small>
-            <small v-if="uploadParser.parser_backend">{{ uploadParser.parser_backend }}</small>
-            <small v-if="uploadParser.parser_task_id">任务 {{ shortId(uploadParser.parser_task_id) }}</small>
-          </div>
-          <div v-if="uploadPhase === 'indexing'" class="kbw-live-progress-meta">
-            <span><i></i>{{ stageLabel(uploadParser?.processing_stage) }}</span>
-            <span v-if="uploadParser?.progress_total">
-              {{ uploadParser.progress_current }}/{{ uploadParser.progress_total }} 项
-            </span>
-            <span>已用时 {{ formatDuration(uploadElapsedSeconds) }}</span>
-          </div>
-          <p v-if="uploadConnectionIssue" class="kbw-progress-warning">
-            暂时无法获取最新进度，正在自动重试；后台任务不会因此中断。
-          </p>
-          <p v-else-if="uploadProgressIdleSeconds >= 30 && uploadPhase === 'indexing'" class="kbw-progress-hint">
-            当前步骤已运行 {{ formatDuration(uploadProgressIdleSeconds) }}，复杂文档或模型调用可能需要更长时间。
-          </p>
-        </div>
-        <p v-if="uploadMsg" :class="['kbw-inline-notice', uploadOk ? 'is-success' : 'is-error']">{{ uploadMsg }}</p>
-        <div class="modal-actions">
-          <button class="kbw-secondary-button" @click="closeUpload">
-            {{ uploading ? '后台继续' : '关闭' }}
-          </button>
-          <button class="kbw-primary-button" :disabled="!uploadFiles.length || uploading" @click="doUpload">
-            <LoaderCircle v-if="uploading" :size="14" class="spin" />
-            <Upload v-else :size="14" /> {{ uploading ? '处理中' : `上传并索引${uploadFiles.length > 1 ? `（${uploadFiles.length} 个）` : ''}` }}
-          </button>
+        <div class="kbw-parser-options" role="radiogroup" aria-label="选择文档解析器">
+          <label
+            v-for="option in parserOptions"
+            :key="option.value"
+            :class="[
+              'kbw-parser-option',
+              { 'is-selected': uploadParserChoice === option.value, 'is-disabled': !parserOptionAvailable(option.value) },
+            ]"
+          >
+            <input
+              v-model="uploadParserChoice"
+              type="radio"
+              name="document-parser"
+              :value="option.value"
+              :disabled="uploading || !parserOptionAvailable(option.value)"
+            />
+            <span><strong>{{ option.label }}</strong><small>{{ option.description }}</small></span>
+          </label>
         </div>
       </div>
-    </div>
+      <div v-if="uploading || uploadPhase !== 'idle'" class="upload-progress">
+        <div class="upload-progress-label"><span>{{ progressLabel }}</span><span>{{ displayProgress }}%</span></div>
+        <div class="progress-track">
+          <div
+            class="progress-fill"
+            :class="{ indeterminate: uploadPhase === 'indexing' && indexProgress === 0, failed: uploadPhase === 'failed' }"
+            :style="{ width: `${displayProgress}%` }"
+          ></div>
+        </div>
+        <div v-if="uploadParser?.parser_name" class="kbw-upload-parser" :title="parserDetails(uploadParser)">
+          <span>当前解析器</span>
+          <strong>{{ parserLabel(uploadParser) }}</strong>
+          <small v-if="uploadParser.parser_version">v{{ uploadParser.parser_version }}</small>
+          <small v-if="uploadParser.parser_backend">{{ uploadParser.parser_backend }}</small>
+          <small v-if="uploadParser.parser_task_id">任务 {{ shortId(uploadParser.parser_task_id) }}</small>
+        </div>
+        <div v-if="uploadPhase === 'indexing'" class="kbw-live-progress-meta">
+          <span><i></i>{{ stageLabel(uploadParser?.processing_stage) }}</span>
+          <span v-if="uploadParser?.progress_total">
+            {{ uploadParser.progress_current }}/{{ uploadParser.progress_total }} 项
+          </span>
+          <span>已用时 {{ formatDuration(uploadElapsedSeconds) }}</span>
+        </div>
+        <p v-if="uploadConnectionIssue" class="kbw-progress-warning">
+          暂时无法获取最新进度，正在自动重试；后台任务不会因此中断。
+        </p>
+        <p v-else-if="uploadProgressIdleSeconds >= 30 && uploadPhase === 'indexing'" class="kbw-progress-hint">
+          当前步骤已运行 {{ formatDuration(uploadProgressIdleSeconds) }}，复杂文档或模型调用可能需要更长时间。
+        </p>
+      </div>
+      <p v-if="uploadMsg" :class="['kbw-inline-notice', uploadOk ? 'is-success' : 'is-error']">{{ uploadMsg }}</p>
+      <template #actions>
+        <BaseButton class="kbw-secondary-button" @click="closeUpload">
+          {{ uploading ? '后台继续' : '关闭' }}
+        </BaseButton>
+        <BaseButton variant="primary" class="kbw-primary-button" :disabled="!uploadFiles.length" @click="doUpload" :loading="uploading">
+          <template #icon><Upload :size="14" /></template> {{ uploading ? '处理中' : `上传并索引${uploadFiles.length > 1 ? `（${uploadFiles.length} 个）` : ''}` }}
+        </BaseButton>
+      </template>
+    </BaseDialog>
 
     <KnowledgeFilePreview
       v-if="previewFile"
@@ -793,142 +768,97 @@
       :filename="previewFile.filename"
       :file-type="previewFile.file_type"
       :char-count="previewFile.char_count"
-      @close="previewFile = null"
+      :drawer="!!previewFile.excerpt" :page="previewFile.page" :excerpt="previewFile.excerpt" @ask="askKnowledge"
+      @close="closePreview"
     />
 
-    <div v-if="showDeleteConfirm" class="modal-overlay" @click.self="showDeleteConfirm = false">
-      <div class="modal kbw-modal kbw-danger-modal">
-        <div class="kbw-modal-heading">
-          <div><span><Trash2 :size="18" /></span><div><h3>删除文件</h3><p>此操作不可恢复</p></div></div>
-          <button @click="showDeleteConfirm = false"><X :size="17" /></button>
-        </div>
-        <p class="delete-warning">确定删除「<strong>{{ deleteTarget?.filename }}</strong>」吗？源文件和对应向量索引都会被删除。</p>
-        <div class="modal-actions">
-          <button class="kbw-secondary-button" @click="showDeleteConfirm = false">取消</button>
-          <button class="btn-danger-sm" :disabled="deleting" @click="doDelete">
-            <LoaderCircle v-if="deleting" :size="14" class="spin" />
-            <Trash2 v-else :size="14" /> {{ deleting ? '删除中' : '确认删除' }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <BaseConfirmDialog v-if="showDeleteConfirm" title="删除文件" :action="doDelete"
+      @cancel="showDeleteConfirm = false">
+      确定删除「<strong>{{ deleteTarget?.filename }}</strong>」吗？源文件和对应向量索引都会被删除。此操作不可恢复。
+    </BaseConfirmDialog>
 
-    <div v-if="showKbDeleteConfirm" class="modal-overlay" @click.self="showKbDeleteConfirm = false">
-      <div class="modal kbw-modal kbw-danger-modal">
-        <div class="kbw-modal-heading">
-          <div><span><Trash2 :size="18" /></span><div><h3>删除知识库</h3><p>此操作不可恢复</p></div></div>
-          <button @click="showKbDeleteConfirm = false"><X :size="17" /></button>
-        </div>
-        <p class="delete-warning">
-          确定删除知识库「<strong>{{ activeKb?.name }}</strong>」吗？其中 {{ fileList.length }} 个文件、向量索引和图谱数据都会被删除，且不可恢复。
-        </p>
-        <div class="modal-actions">
-          <button class="kbw-secondary-button" @click="showKbDeleteConfirm = false">取消</button>
-          <button class="btn-danger-sm" :disabled="bulkDeleting" @click="doDeleteKb">
-            <LoaderCircle v-if="bulkDeleting" :size="14" class="spin" />
-            <Trash2 v-else :size="14" /> {{ bulkDeleting ? '删除中' : '确认删除' }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <BaseConfirmDialog v-if="showKbDeleteConfirm" title="删除知识库" :action="doDeleteKb"
+      @cancel="showKbDeleteConfirm = false">
+      确定删除知识库「<strong>{{ activeKb?.name }}</strong>」吗？其中 {{ fileList.length }} 个文件、向量索引和图谱数据都会被删除，且不可恢复。
+    </BaseConfirmDialog>
 
-    <div v-if="showFilesDeleteConfirm" class="modal-overlay" @click.self="showFilesDeleteConfirm = false">
-      <div class="modal kbw-modal kbw-danger-modal">
-        <div class="kbw-modal-heading">
-          <div><span><Trash2 :size="18" /></span><div><h3>删除全部文件</h3><p>此操作不可恢复</p></div></div>
-          <button @click="showFilesDeleteConfirm = false"><X :size="17" /></button>
-        </div>
-        <p class="delete-warning">
-          确定删除「<strong>{{ activeKb?.name }}</strong>」中全部 {{ fileList.length }} 个文件吗？对应的向量索引、图谱数据和源文件都会被删除，知识库本身会保留。
-        </p>
-        <div class="modal-actions">
-          <button class="kbw-secondary-button" @click="showFilesDeleteConfirm = false">取消</button>
-          <button class="btn-danger-sm" :disabled="bulkDeleting" @click="doDeleteAllFiles">
-            <LoaderCircle v-if="bulkDeleting" :size="14" class="spin" />
-            <Trash2 v-else :size="14" /> {{ bulkDeleting ? '删除中' : '确认删除' }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <BaseConfirmDialog v-if="showFilesDeleteConfirm" title="删除全部文件" :action="doDeleteAllFiles"
+      @cancel="showFilesDeleteConfirm = false">
+      确定删除「<strong>{{ activeKb?.name }}</strong>」中全部 {{ fileList.length }} 个文件吗？对应的向量索引、图谱数据和源文件都会被删除，知识库本身会保留。此操作不可恢复。
+    </BaseConfirmDialog>
 
-    <div v-if="showBenchCreate" class="modal-overlay" @click.self="showBenchCreate = false">
-      <div class="modal kbw-modal">
-        <div class="kbw-modal-heading">
-          <div><span><ClipboardCheck :size="18" /></span><div><h3>新建评估基准</h3><p>把评测集与指标组合保存为可复用标准。</p></div></div>
-          <button @click="showBenchCreate = false"><X :size="17" /></button>
-        </div>
-        <label class="kbw-field">
-          <span>名称</span>
-          <input v-model="benchForm.name" type="text" maxlength="80" placeholder="例如：法律检索-严格基线" @keyup.enter="createBenchmark" />
-        </label>
-        <label class="kbw-field">
-          <span>描述（可选）</span>
-          <textarea v-model="benchForm.description" rows="2" maxlength="300" placeholder="说明这个基准的用途"></textarea>
-        </label>
-        <label class="kbw-field">
-          <span>评测集（先在「RAG 评估」页保存）</span>
-          <select v-model="benchForm.datasetId">
-            <option value="" disabled>选择评测集</option>
-            <option v-for="ds in benchDatasets" :key="ds.id" :value="ds.id">
-              {{ ds.name }}（v{{ ds.version }} · {{ ds.case_count }} 条）
-            </option>
-          </select>
-        </label>
-        <label class="kbw-field">
-          <span>检索模式</span>
-          <select v-model="benchForm.mode">
-            <option value="basic">基础向量</option><option value="hybrid">混合检索</option>
-            <option value="enhanced">增强检索（会调用生成模型）</option>
-          </select>
-        </label>
-        <label class="kbw-field">
-          <span>返回条数 top_k（1-20）</span>
-          <input v-model.number="benchForm.topK" type="number" min="1" max="20" />
-        </label>
-        <p v-if="benchFormError" class="kbw-form-error">{{ benchFormError }}</p>
-        <div class="modal-actions">
-          <button class="kbw-secondary-button" @click="showBenchCreate = false">取消</button>
-          <button
-            class="kbw-primary-button"
-            :disabled="benchCreating || !benchForm.name.trim() || !benchForm.datasetId"
-            @click="createBenchmark"
-          >
-            <LoaderCircle v-if="benchCreating" :size="14" class="spin" />
-            <Plus v-else :size="14" /> {{ benchCreating ? '创建中' : '创建基准' }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <BaseDialog v-if="showBenchCreate" class="kbw-modal" title="新建评估基准" :icon="ClipboardCheck" :locked="benchCreating" @cancel="showBenchCreate = false">
+      <template #description>把评测集与指标组合保存为可复用标准。</template>
+      <label class="kbw-field">
+        <span>名称</span>
+        <input v-model="benchForm.name" autofocus type="text" maxlength="80" placeholder="例如：法律检索-严格基线" @keyup.enter="createBenchmark" />
+      </label>
+      <label class="kbw-field">
+        <span>描述（可选）</span>
+        <textarea v-model="benchForm.description" rows="2" maxlength="300" placeholder="说明这个基准的用途"></textarea>
+      </label>
+      <label class="kbw-field">
+        <span>评测集（先在「RAG 评估」页保存）</span>
+        <select v-model="benchForm.datasetId">
+          <option value="" disabled>选择评测集</option>
+          <option v-for="ds in benchDatasets" :key="ds.id" :value="ds.id">
+            {{ ds.name }}（v{{ ds.version }} · {{ ds.case_count }} 条）
+          </option>
+        </select>
+      </label>
+      <label class="kbw-field">
+        <span>检索模式</span>
+        <select v-model="benchForm.mode">
+          <option value="basic">基础向量</option><option value="hybrid">混合检索</option>
+          <option value="enhanced">增强检索（会调用生成模型）</option>
+        </select>
+      </label>
+      <label class="kbw-field">
+        <span>返回条数 top_k（1-20）</span>
+        <input v-model.number="benchForm.topK" type="number" min="1" max="20" />
+      </label>
+      <p v-if="benchFormError" class="kbw-form-error" role="alert">{{ benchFormError }}</p>
+      <template #actions>
+        <BaseButton class="kbw-secondary-button" :disabled="benchCreating" @click="showBenchCreate = false">取消</BaseButton>
+        <BaseButton
+          variant="primary" class="kbw-primary-button"
+          :disabled="!benchForm.name.trim() || !benchForm.datasetId"
+          @click="createBenchmark"
+         :loading="benchCreating">
+          <template #icon><Plus :size="14" /></template> {{ benchCreating ? '创建中' : '创建基准' }}
+        </BaseButton>
+      </template>
+    </BaseDialog>
 
-    <div v-if="showBenchDeleteConfirm" class="modal-overlay" @click.self="showBenchDeleteConfirm = false">
-      <div class="modal kbw-modal kbw-danger-modal">
-        <div class="kbw-modal-heading">
-          <div><span><Trash2 :size="18" /></span><div><h3>删除基准</h3><p>此操作不可恢复</p></div></div>
-          <button @click="showBenchDeleteConfirm = false"><X :size="17" /></button>
-        </div>
-        <p class="delete-warning">确定删除「<strong>{{ benchDeleteTarget?.name }}</strong>」吗？已保存的运行结果会保留，但会失去与该基准的关联。</p>
-        <div class="modal-actions">
-          <button class="kbw-secondary-button" @click="showBenchDeleteConfirm = false">取消</button>
-          <button class="btn-danger-sm" :disabled="benchDeleting" @click="doDeleteBenchmark">
-            <LoaderCircle v-if="benchDeleting" :size="14" class="spin" />
-            <Trash2 v-else :size="14" /> {{ benchDeleting ? '删除中' : '确认删除' }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <BaseConfirmDialog v-if="showBenchDeleteConfirm" title="删除基准" :action="doDeleteBenchmark"
+      @cancel="showBenchDeleteConfirm = false">
+      确定删除「<strong>{{ benchDeleteTarget?.name }}</strong>」吗？已保存的运行结果会保留，但会失去与该基准的关联。此操作不可恢复。
+    </BaseConfirmDialog>
+
   </div>
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import BaseButton from '../components/ui/BaseButton.vue'
+import BaseOverview from '../components/ui/BaseOverview.vue'
+import { useStorage } from '@vueuse/core'
+import { useTaskCenter } from '../composables/useTaskCenter'
+import GraphPassage from '../components/GraphPassage.vue'
+import BaseSearch from '../components/ui/BaseSearch.vue'
+import BaseState from '../components/ui/BaseState.vue'
+import BaseDialog from '../components/ui/BaseDialog.vue'
+import BaseConfirmDialog from '../components/ui/BaseConfirmDialog.vue'
+import BaseTabs from '../components/ui/BaseTabs.vue'
+import { notifyKey } from '../composables/useToasts'
+import { inject, computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { theme } from '../utils/theme'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Braces, CalendarDays, CheckCircle2,
+  ArrowLeft, Braces, CalendarDays, CheckCircle2,
   ChevronRight, CircleAlert, CircleDashed, ClipboardCheck, Copy, Database,
   FileQuestion, FileStack, FileText, FileUp, GitBranch, Info,
   Layers3, LayoutGrid, List, ListFilter, LoaderCircle, Network, PanelRight, Pencil,
-  Play, Plus, RefreshCw, ScanSearch, Search, SearchX, Sparkles, Trash2, Upload,
+  Play, Plus, RefreshCw, ScanSearch, SearchX, Sparkles, Trash2, Upload,
   UploadCloud, Waypoints, X,
 } from 'lucide-vue-next'
 import api from '../api'
@@ -942,9 +872,23 @@ const route = useRoute()
 import { useChatStore } from '../stores/chat'
 const chatStore = useChatStore()
 const router = useRouter()
-function askKnowledge() {
-  chatStore.startNewConversation()
-  router.push({ name: 'Chat', query: { askKb: activeKb.value.id } })
+function askKnowledge({ fileId, prompt = '' } = {}) {
+  const baseId = activeKb.value?.id
+  if (!baseId) return
+  previewFile.value = null
+  // Keep document text in this transient draft, never in the route or browser history.
+  const draft = chatStore.startNewConversation(chatStore.activeWorkspaceId)
+  draft.question = { baseId, fileId, prompt }
+  router.push({ name: 'Chat' })
+}
+
+function previewHit(hit) {
+  const fileId = linkedFile(hit)
+  const file = fileList.value.find(item => item.id === fileId)
+  previewFile.value = {
+    ...file, id: fileId, kbId: activeKb.value.id, filename: file?.filename || hit.source,
+    excerpt: hit.content, page: hit.page_start || hit.metadata?.page_start,
+  }
 }
 
 const tabItems = [
@@ -1112,6 +1056,77 @@ function graphKey(sourceFile, name) {
   return sourceFile ? `${sourceFile}::${name}` : name
 }
 
+const tasks = useTaskCenter()
+const detailScroll = ref(null)
+const nodeCard = ref(null)
+let retrievalScroll = 0
+watch(activeTab, (tab, previous) => {
+  if (previous === 'retrieval') retrievalScroll = detailScroll.value?.scrollTop || 0
+  nextTick(() => {
+    if (detailScroll.value && tab === activeTab.value) detailScroll.value.scrollTop = tab === 'retrieval' ? retrievalScroll : 0
+  })
+})
+const entityIndex = ref([])
+let pendingEntity = null
+const graphJob = computed(() => tasks.running.value.find(j => j.kind === 'graph' && j.target.kb === activeKb.value?.id))
+const buildDialog = ref(false)
+
+async function buildGraph() {
+  const kb = activeKb.value
+  if (!kb || graphJob.value) return
+  buildDialog.value = false
+  const job = tasks.start('graph', kb.name, { kb: kb.id, tab: 'graph' }, '正在提交图谱构建')
+  try {
+    const result = await api.post('/knowledge/bases/' + kb.id + '/graph/build', new FormData())
+    notify('图谱构建已提交，可在任务中心查看进度。')
+    await tasks.follow(job, result.run_id)
+    if (job.state === 'failed') notify(job.message, 'error')
+  } catch (err) {
+    const detail = err.response?.data?.detail
+    tasks.finish(job, 'failed', typeof detail === 'string' ? detail : '图谱构建未能提交。')
+    notify(job.message, 'error')
+  }
+}
+watch(graphJob, (current, previous) => {
+  if (!current && previous?.state === 'done' && previous.target.kb === activeKb.value?.id) {
+    if (activeTab.value === 'graph') loadGraph()
+    else if (retrievalRun.value) loadEntities()
+  }
+})
+async function loadEntities() {
+  const kb = activeKb.value?.id
+  const revision = retrievalRequestRevision
+  try {
+    const result = await api.get('/knowledge/bases/' + kb + '/graph', { limit: 300 })
+    if (kb === activeKb.value?.id && revision === retrievalRequestRevision) entityIndex.value = result.entities || []
+  } catch { /* Retrieval remains useful without graph data. */ }
+}
+function linkedFile(hit) {
+  const id = hit.file_id || hit.metadata?.file_id
+  if (id) return id
+  const matches = fileList.value.filter(f => f.filename === hit.source && f.status === 'completed')
+  return matches.length === 1 ? matches[0].id : null
+}
+function locateEntity(entity) {
+  pendingEntity = entity
+  selectTab('graph')
+}
+const entityRecord = computed(() => {
+  const detail = graphNodeDetail.value
+  return detail && graphData.value?.entities.find(e => e.source_file === detail.source_file && e.name === detail.label)
+})
+const entityFile = computed(() => linkedFile({ source: graphNodeDetail.value?.source_file }))
+const passages = computed(() => {
+  const detail = graphNodeDetail.value
+  const run = retrievalRun.value
+  if (!detail || !run || !detail.source_file) return []
+  const docs = run.mode === 'enhanced' ? run.knowledge_blocks.flatMap(block => block.docs) : run.results
+  return docs.filter(d => d.source === detail.source_file && d.content?.includes(detail.label))
+})
+function askEntity() {
+  askKnowledge({ fileId: entityFile.value, prompt: '请结合原文解释「' + graphNodeDetail.value.label + '」及其关联关系，并标注依据。' })
+}
+
 async function loadGraph() {
   const kbId = activeKb.value?.id
   if (!kbId) return
@@ -1127,8 +1142,24 @@ async function loadGraph() {
     if (request !== graphRequest) return
     graphRenderer = renderer
     graphData.value = data
+    graphLoading.value = false
     // The post-flush watcher renders once the newly selected files are visible.
     selectedFiles.value = fileOptions.value
+    entityIndex.value = data.entities || []
+    const requested = pendingEntity
+    pendingEntity = null
+    if (requested) {
+      await nextTick()
+      if (request !== graphRequest) return
+      const entity = data.entities.find(e => e.name === requested.name && e.source_file === requested.source_file)
+      if (entity) {
+        focusNeighbor(entity)
+        await nextTick()
+        nodeCard.value?.focus({ preventScroll: true })
+        nodeCard.value?.scrollIntoView({ block: 'nearest' })
+      }
+      else notify('当前图谱中没有找到这个实体。', 'info')
+    }
   } catch (e) {
     if (request === graphRequest) graphError.value = e.response?.data?.detail || '图谱加载失败，请稍后重试。'
   } finally {
@@ -1335,7 +1366,7 @@ async function loadNeighbors(name, sourceFile = null) {
 }
 
 // 点击右侧栏邻居：加载该邻居的详情与它的邻居，并高亮图中的对应节点
-async function focusNeighbor(n) {
+function focusNeighbor(n) {
   const kbId = activeKb.value?.id
   if (!kbId) return
   clearHighlight()
@@ -1349,7 +1380,7 @@ async function focusNeighbor(n) {
     neighborsLoading: true,
     neighborsError: '',
   }
-  await loadNeighbors(n.name, n.source_file || null)
+  void loadNeighbors(n.name, n.source_file || null)
   if (graphChart) {
     const data = graphChart.getOption()?.series?.[0]?.data || []
     const idx = data.findIndex((d) => d && d.id === graphKey(n.source_file, n.name))
@@ -1361,6 +1392,7 @@ async function focusNeighbor(n) {
 }
 
 function leaveGraph() {
+  pendingEntity = null
   graphRequest++
   graphLoading.value = false
   disposeGraph()
@@ -1376,12 +1408,15 @@ watch([activeTab, () => activeKb.value?.id], ([tab, kbId]) => {
   if (tab === 'benchmarks' && kbId) loadBenchmarkData()
 })
 const fileList = ref([])
+tasks.onRestoredFiles((kbId, files) => {
+  if (activeKb.value?.id === kbId) fileList.value = files
+})
 const filesError = ref('')
 const loading = ref(true)
 const filesLoading = ref(false)
 const catalogError = ref('')
 const catalogQuery = ref('')
-const listView = ref(false)
+const listView = useStorage('easyrag.libraryListView', false)
 
 const showCreate = ref(false)
 const newKb = reactive({ name: '', description: '' })
@@ -1407,17 +1442,15 @@ const uploading = ref(false)
 const uploadMsg = ref('')
 const uploadOk = ref(false)
 const uploadPhase = ref('idle')
-const transferProgress = ref(0)
 const indexProgress = ref(0)
 const uploadParser = ref(null)
 const uploadParserChoice = ref('auto')
 const uploadSourceKbName = ref('')
 const uploadElapsedSeconds = ref(0)
 const uploadProgressIdleSeconds = ref(0)
-const uploadConnectionIssue = ref(false)
+const uploadConnectionIssue = computed(() => uploadFiles.value.some(item => item.job?.offline))
 const dragOver = ref(false)
-// 并行上传：每个文件独立的索引轮询 timer（fileId → timer），互不干扰
-const pollTimers = new Map()
+const enqueueUpload = createUploadQueue(3)
 let uploadClockTimer = null
 let lastProgressSignature = ''
 let lastProgressChangedAt = 0
@@ -1428,12 +1461,10 @@ const previewFile = ref(null)
 
 const showDeleteConfirm = ref(false)
 const deleteTarget = ref(null)
-const deleting = ref(false)
 const deleteSuccess = ref('')
 
 const showKbDeleteConfirm = ref(false)
 const showFilesDeleteConfirm = ref(false)
-const bulkDeleting = ref(false)
 
 const retrievalQuery = ref('')
 const retrievalTopK = ref(5)
@@ -1445,8 +1476,7 @@ const retrievalRun = ref(null)
 const retrievalError = ref('')
 const selectedSubQuestion = ref(-1)  // -1 = 全部，0/1/2... = 对应子问题
 let retrievalRequestRevision = 0
-const moduleNotice = ref('')
-let noticeTimer = null
+const notify = inject(notifyKey)
 
 // 评估基准：指标目录来自 /evaluation/metric-catalog（后端按 RAGAS/LLM 配置
 // 裁决 available），开关状态只在「新建基准」时提交，不落库为全局偏好。
@@ -1460,7 +1490,6 @@ const benchCreating = ref(false)
 const benchFormError = ref('')
 const showBenchDeleteConfirm = ref(false)
 const benchDeleteTarget = ref(null)
-const benchDeleting = ref(false)
 let benchCatalog = []
 
 const BENCH_METRIC_META = [
@@ -1514,9 +1543,13 @@ const displayProgress = computed(() => {
   if (uploadPhase.value === 'done' || uploadPhase.value === 'failed') return 100
   const total = uploadFiles.value.length
   if (!total) return 0
-  // 并行上传：整体进度 = 已完成（done/failed）文件占比
-  const doneN = uploadFiles.value.filter((it) => it.status === 'done' || it.status === 'failed').length
-  return Math.round((doneN / total) * 100)
+  // Reserve one fifth for transfer and the rest for parsing and indexing.
+  const sum = uploadFiles.value.reduce((progress, item) => {
+    if (item.status === 'failed' || item.status === 'done') return progress + 100
+    if (item.status === 'indexing') return progress + 20 + 0.8 * item.progress
+    return progress + item.progress * 0.2
+  }, 0)
+  return Math.round(sum / total)
 })
 
 const progressLabel = computed(() => {
@@ -1642,12 +1675,6 @@ function parserDisplayName(value) {
   return ({ mineru: 'MinerU', rapidocr: 'RapidOCR', official: 'MinerU Official', paddlex: 'PP-StructureV3' })[value] || String(value || '')
 }
 
-function notify(message) {
-  moduleNotice.value = message
-  if (noticeTimer) clearTimeout(noticeTimer)
-  noticeTimer = setTimeout(() => { moduleNotice.value = '' }, 3600)
-}
-
 function openEditKb() {
   editForm.name = activeKb.value?.name || ''
   editForm.description = activeKb.value?.description || ''
@@ -1656,6 +1683,7 @@ function openEditKb() {
 }
 
 async function saveKb() {
+  if (saving.value) return
   editError.value = ''
   if (!editForm.name.trim()) {
     editError.value = '请输入知识库名称。'
@@ -1707,7 +1735,7 @@ async function loadBenchmarkData() {
       if (!metric.available) metric.enabled = false
     }
   } catch (error) {
-    notify(error.response?.data?.detail || '基准加载失败，请稍后重试。')
+    notify(error.response?.data?.detail || '基准加载失败，请稍后重试。', 'error')
   } finally {
     benchLoading.value = false
   }
@@ -1715,7 +1743,7 @@ async function loadBenchmarkData() {
 
 function openBenchmarkCreate() {
   if (!benchDatasets.value.length) {
-    notify('请先在「RAG 评估」页把用例保存为评测集，再创建基准。')
+    notify('请先在「RAG 评估」页把用例保存为评测集，再创建基准。', 'info')
     selectTab('evaluation')
     return
   }
@@ -1774,12 +1802,13 @@ async function runBenchmark(bench) {
   if (benchRunningId.value || bench.status === 'archived') return
   benchRunningId.value = bench.id
   try {
-    const runResult = await api.post(`/evaluation/benchmarks/${bench.id}/runs`, {})
+    const runResult = await tasks.evaluate(activeKb.value.id, bench.name, 'benchmarks',
+      () => api.post(`/evaluation/benchmarks/${bench.id}/runs`, {}))
     notify(`基准「${bench.name}」运行完成：Recall@K ${Number(runResult.recall_at_k ?? 0).toFixed(3)}，MRR@K ${Number(runResult.mrr_at_k ?? 0).toFixed(3)}。`)
     await loadBenchmarkData()
   } catch (error) {
     const detail = error.response?.data?.detail
-    notify(typeof detail === 'string' ? detail : (detail?.message || '基准运行失败，请稍后重试。'))
+    notify(typeof detail === 'string' ? detail : (detail?.message || '基准运行失败，请稍后重试。'), 'error')
   } finally {
     benchRunningId.value = null
   }
@@ -1791,7 +1820,7 @@ async function duplicateBenchmark(bench) {
     benchList.value.unshift(copy)
     notify(`已复制为「${copy.name}」（草稿状态）。`)
   } catch (error) {
-    notify(error.response?.data?.detail || '复制失败，请稍后重试。')
+    notify(error.response?.data?.detail || '复制失败，请稍后重试。', 'error')
   }
 }
 
@@ -1802,18 +1831,11 @@ function confirmBenchmarkDelete(bench) {
 
 async function doDeleteBenchmark() {
   const target = benchDeleteTarget.value
-  if (!target || benchDeleting.value) return
-  benchDeleting.value = true
-  try {
-    await api.delete(`/evaluation/benchmarks/${target.id}`)
-    benchList.value = benchList.value.filter((item) => item.id !== target.id)
-    showBenchDeleteConfirm.value = false
-    notify(`基准「${target.name}」已删除。`)
-  } catch (error) {
-    notify(error.response?.data?.detail || '删除失败，请稍后重试。')
-  } finally {
-    benchDeleting.value = false
-  }
+  if (!target) return
+  await api.delete(`/evaluation/benchmarks/${target.id}`)
+  benchList.value = benchList.value.filter((item) => item.id !== target.id)
+  showBenchDeleteConfirm.value = false
+  notify(`基准「${target.name}」已删除。`)
 }
 
 function benchStatusLabel(status) {
@@ -1874,6 +1896,7 @@ async function loadFiles(kbId = activeKb.value?.id, selectionRevision = knowledg
 }
 
 async function createKb() {
+  if (creating.value) return
   createError.value = ''
   if (!newKb.name.trim()) {
     createError.value = '请输入知识库名称。'
@@ -1898,6 +1921,9 @@ async function createKb() {
 async function selectKb(kb, syncRoute = true) {
   const selectionRevision = ++knowledgeSelectionRevision
   resetRetrievalState()
+  entityIndex.value = []
+  graphData.value = null
+  graphNodeDetail.value = null
   activeKb.value = kb
   deleteSuccess.value = ''
   fileList.value = []
@@ -1944,6 +1970,7 @@ async function copyKbId() {
 }
 
 function resetRetrievalState() {
+  retrievalScroll = 0
   retrievalRequestRevision += 1
   retrievalLoading.value = false
   retrievalAttempted.value = false
@@ -1956,11 +1983,11 @@ async function runRetrievalPreview() {
   const query = retrievalQuery.value.trim()
   const kbId = String(activeKb.value?.id || '')
   if (!query) {
-    notify('请先输入一个用于检索测试的问题。')
+    notify('请先输入一个用于检索测试的问题。', 'info')
     return
   }
   if (!kbId) {
-    notify('请先选择一个知识库。')
+    notify('请先选择一个知识库。', 'info')
     return
   }
 
@@ -1982,6 +2009,7 @@ async function runRetrievalPreview() {
       && String(activeKb.value?.id || '') === kbId
     ) {
       retrievalRun.value = response
+      if (response.total) void loadEntities()
     }
   } catch (error) {
     if (
@@ -2092,30 +2120,15 @@ function onDrop(event) {
 function closeUpload() {
   showUpload.value = false
   dragOver.value = false
-  // 上传进行中：允许关闭（后台继续执行——doUpload 循环与索引轮询不依赖弹窗，
-  // 状态照常更新，全部完成时走 notify 通知）
-  if (uploading.value) return
+  // The task center owns in-flight transfers once this dialog is closed.
+  stopUploadClock()
+  uploading.value = false
   uploadFiles.value = []
   uploadMsg.value = ''
   uploadPhase.value = 'idle'
-  transferProgress.value = 0
   indexProgress.value = 0
   uploadParser.value = null
   uploadParserChoice.value = 'auto'
-}
-
-function stopPolling(fileId) {
-  // 指定 fileId → 只停该文件的轮询；无参 → 停全部（页面卸载/切换知识库）
-  if (fileId) {
-    const timer = pollTimers.get(fileId)
-    if (timer) {
-      clearInterval(timer)
-      pollTimers.delete(fileId)
-    }
-    return
-  }
-  pollTimers.forEach((timer) => clearInterval(timer))
-  pollTimers.clear()
 }
 
 function startUploadClock() {
@@ -2144,36 +2157,15 @@ async function doUpload() {
   uploading.value = true
   uploadMsg.value = ''
   uploadOk.value = false
-  uploadConnectionIssue.value = false
   startUploadClock()
-  // 全部置为待上传
-  items.forEach((it) => { it.status = 'pending'; it.progress = 0; it.message = '' })
-  // Limit concurrent uploads; indexing continues independently for accepted files.
-  const enqueueUpload = createUploadQueue(3)
-  const results = await Promise.all(items.map(async (it) => {
-    try {
-      const uploadResult = await enqueueUpload(() => {
-        it.status = 'transferring'
-        const formData = new FormData()
-        formData.append('file', it.file)
-        formData.append('parser', uploadParserChoice.value)
-        return api.upload(`/knowledge/bases/${kbId}/upload`, formData, (event) => {
-          if (event.total) it.progress = Math.round((event.loaded / event.total) * 100)
-        })
-      })
-      it.status = 'indexing'
-      it.progress = 0
-      it.message = ''
-      const r = await pollIndexing(kbId, uploadResult.file_id, it)
-      it.status = r.ok ? 'done' : 'failed'
-      it.message = r.message
-      return { name: it.file.name, ...r }
-    } catch (error) {
-      it.status = 'failed'
-      it.message = uploadErrorMessage(error)
-      return { name: it.file.name, ok: false, message: it.message }
-    }
-  }))
+  uploadPhase.value = 'transferring'
+  const parser = uploadParserChoice.value
+  const results = await Promise.all(items.map(it => transfer(kbId, it, parser)))
+  if (items !== uploadFiles.value) {
+    if (!disposed) notify(results.every(r => r.ok) ? '文档已完成索引。' : '部分文件未完成，请在任务中心查看。',
+      results.every(r => r.ok) ? 'success' : 'error')
+    return
+  }
   stopUploadClock()
   uploading.value = false
   const okN = results.filter((r) => r.ok).length
@@ -2193,45 +2185,65 @@ async function doUpload() {
   if (okN > 0) notify(`「${uploadSourceKbName.value}」中 ${okN} 个文件索引完成。`)
 }
 
-function pollIndexing(kbId, fileId, item) {
-  stopPolling(fileId)
-  return new Promise((resolve) => {
-    const timer = setInterval(async () => {
-      try {
-        const files = await api.get(`/knowledge/bases/${kbId}/files`)
-        if (String(activeKb.value?.id || '') === String(kbId)) {
-          fileList.value = files
-        }
-        const target = files.find((file) => file.id === fileId)
-        if (!target) return
-        uploadConnectionIssue.value = false
-        // 并行：只更新本文件的进度/消息（互不干扰）
-        if (item) {
-          item.message = target.progress_message || ''
-          item.progress = target.progress ?? 0
-        }
-        if (target.status === 'processing' || target.status === 'pending') {
-          return
-        }
-        clearInterval(timer)
-        pollTimers.delete(fileId)
-        const latest = target
-        if (latest?.status === 'failed') {
-          resolve({ ok: false, message: `索引失败：${latest.error_message || '未知错误'}` })
-        } else {
-          const parser = parserLabel(latest)
-          const version = latest?.parser_version ? ` ${latest.parser_version}` : ''
-          resolve({ ok: true, message: `${parser}${version} 已解析并建立 ${latest?.chunk_count ?? 0} 个分块。` })
-        }
-      } catch {
-        uploadConnectionIssue.value = true
-        // 短暂网络抖动时保留轮询，下一轮继续尝试。
+async function transfer(kbId, item, parser, previous) {
+  const job = previous || tasks.start('file', item.file.name, { kb: kbId, tab: 'files' }, '等待上传')
+  Object.assign(job, { state: 'running', progress: null, message: '等待上传', remoteId: null })
+  item.job = job
+  item.status = 'pending'
+  item.progress = 0
+  item.message = ''
+  try {
+    const result = await enqueueUpload(() => {
+      if (disposed) throw new Error('已离开工作区')
+      item.status = 'transferring'
+      job.message = '正在上传'
+      const body = new FormData()
+      body.append('file', item.file)
+      body.append('parser', parser)
+      return api.upload('/knowledge/bases/' + kbId + '/upload', body, event => {
+        if (event.total) job.progress = item.progress = Math.round(100 * event.loaded / event.total)
+      })
+    })
+    if (uploadFiles.value.includes(item)) uploadPhase.value = 'indexing'
+    item.status = 'indexing'
+    item.progress = 0
+    job.progress = null
+    job.message = '等待解析'
+    job.retry = () => reindexFile({ id: result.file_id, filename: job.title }, kbId, job)
+    await pollIndexing(kbId, result.file_id, job, item)
+  } catch (error) {
+    tasks.finish(job, 'failed', uploadErrorMessage(error))
+    job.retry = () => transfer(kbId, item, parser, job)
+  }
+  item.status = job.state === 'done' ? 'done' : 'failed'
+  item.message = job.message
+  return { name: job.title, ok: job.state === 'done' }
+}
+
+let disposed = false
+function pollIndexing(kbId, fileId, job, item) {
+  return tasks.follow(job, fileId, (files, target) => {
+    if (String(activeKb.value?.id || '') === String(kbId)) {
+      fileList.value = files
+    }
+    if (item) {
+      item.message = target.progress_message || ''
+      item.progress = target.progress ?? 0
+      if (uploadFiles.value.includes(item)) {
+        uploadParser.value = target
+        indexProgress.value = item.progress
+        const signature = uploadFiles.value.map(it => [it.progress, it.message].join(':')).join('|')
+        if (signature !== lastProgressSignature) lastProgressChangedAt = Date.now()
+        lastProgressSignature = signature
       }
-    }, 1000)
-    pollTimers.set(fileId, timer)
+    }
   })
 }
 
+function closePreview() {
+  previewFile.value = null
+  if (route.path === '/knowledge' && route.query.file) router.replace({ query: { ...route.query, file: undefined } })
+}
 function openPreview(file) {
   if (file.status === 'completed') previewFile.value = { ...file, kbId: activeKb.value.id }
 }
@@ -2243,21 +2255,14 @@ function confirmDelete(file) {
 
 async function doDelete() {
   if (!deleteTarget.value || !activeKb.value) return
-  deleting.value = true
   deleteSuccess.value = ''
   const filename = deleteTarget.value.filename
-  try {
-    await api.delete(`/knowledge/bases/${activeKb.value.id}/files/${deleteTarget.value.id}`)
-    showDeleteConfirm.value = false
-    deleteTarget.value = null
-    deleteSuccess.value = `「${filename}」已删除。`
-    await loadFiles()
-    setTimeout(() => { deleteSuccess.value = '' }, 3000)
-  } catch (error) {
-    notify(error.response?.data?.detail || '删除失败，请稍后重试。')
-  } finally {
-    deleting.value = false
-  }
+  await api.delete(`/knowledge/bases/${activeKb.value.id}/files/${deleteTarget.value.id}`)
+  showDeleteConfirm.value = false
+  deleteTarget.value = null
+  deleteSuccess.value = `「${filename}」已删除。`
+  await loadFiles()
+  setTimeout(() => { deleteSuccess.value = '' }, 3000)
 }
 
 function confirmDeleteKb() {
@@ -2267,19 +2272,12 @@ function confirmDeleteKb() {
 
 async function doDeleteKb() {
   if (!activeKb.value) return
-  bulkDeleting.value = true
   const kbId = activeKb.value.id
-  try {
-    const res = await api.delete(`/knowledge/bases/${kbId}`)
-    showKbDeleteConfirm.value = false
-    await leaveKb()
-    await loadKbs()
-    notify(`知识库已删除（${res?.deleted_files ?? 0} 个文件）。`)
-  } catch (error) {
-    notify(error.response?.data?.detail || '删除失败，请稍后重试。')
-  } finally {
-    bulkDeleting.value = false
-  }
+  const res = await api.delete(`/knowledge/bases/${kbId}`)
+  showKbDeleteConfirm.value = false
+  await leaveKb()
+  await loadKbs()
+  notify(`知识库已删除（${res?.deleted_files ?? 0} 个文件）。`)
 }
 
 function confirmDeleteAllFiles() {
@@ -2289,70 +2287,36 @@ function confirmDeleteAllFiles() {
 
 async function doDeleteAllFiles() {
   if (!activeKb.value) return
-  bulkDeleting.value = true
   const kbId = activeKb.value.id
   const selectionRevision = knowledgeSelectionRevision
-  try {
-    const res = await api.delete(`/knowledge/bases/${kbId}/files`)
-    showFilesDeleteConfirm.value = false
-    deleteSuccess.value = `已删除 ${res?.deleted_files ?? 0} 个文件。`
-    await loadFiles(kbId, selectionRevision)
-    setTimeout(() => { deleteSuccess.value = '' }, 3000)
-  } catch (error) {
-    notify(error.response?.data?.detail || '删除失败，请稍后重试。')
-  } finally {
-    bulkDeleting.value = false
-  }
+  const res = await api.delete(`/knowledge/bases/${kbId}/files`)
+  showFilesDeleteConfirm.value = false
+  deleteSuccess.value = `已删除 ${res?.deleted_files ?? 0} 个文件。`
+  await loadFiles(kbId, selectionRevision)
+  setTimeout(() => { deleteSuccess.value = '' }, 3000)
 }
 
 const reindexingIds = ref([])
 
-async function reindexFile(file) {
-  if (!activeKb.value || reindexingIds.value.includes(file.id)) return
-  reindexingIds.value = [...reindexingIds.value, file.id]
+async function reindexFile(file, kbId = activeKb.value?.id, previous) {
+  if (!kbId || reindexingIds.value.includes(file.id)) return
+  reindexingIds.value.push(file.id)
+  const job = previous || tasks.start('file', file.filename, { kb: kbId, tab: 'files' }, '重新索引中')
+  Object.assign(job, { state: 'running', message: '重新索引中', remoteId: null })
+  job.retry = () => reindexFile(file, kbId, job)
   try {
-    await api.post(`/knowledge/bases/${activeKb.value.id}/files/${file.id}/reindex`)
-    notify(`「${file.filename}」已开始重新索引。`)
-    await loadFiles()
-    // 后台轮询完成状态（不阻塞：即使被打断导致文件卡在 processing，
-    // 按钮也能立即恢复可点，由 pollReindex 超时兜底结束轮询）
-    pollReindex(activeKb.value.id, file.id).then(async () => {
-      await loadFiles()
-      notify(`「${file.filename}」重新索引完成。`)
-    })
+    await api.post('/knowledge/bases/' + kbId + '/files/' + file.id + '/reindex')
+    await pollIndexing(kbId, file.id, job)
+    if (job.state === 'done') notify('「' + file.filename + '」重新索引完成。')
+    else notify(job.message, 'error')
   } catch (error) {
-    notify(error.response?.data?.detail || '重新索引失败，请稍后重试。')
+    const detail = error.response?.data?.detail
+    tasks.finish(job, 'failed', typeof detail === 'string' ? detail : '重新索引失败，请稍后重试。')
+    if (error.response?.status === 409) delete job.retry
+    notify(job.message, 'error')
   } finally {
-    reindexingIds.value = reindexingIds.value.filter((id) => id !== file.id)
+    reindexingIds.value = reindexingIds.value.filter(id => id !== file.id)
   }
-}
-
-function pollReindex(kbId, fileId, timeoutMs = 10 * 60 * 1000) {
-  return new Promise((resolve) => {
-    const start = Date.now()
-    const timer = setInterval(async () => {
-      // 超时兜底：reindex 被打断（进程重启等）时文件会永久停在 processing，
-      // 无超时会让轮询永不结束、按钮永久 disabled。
-      if (Date.now() - start > timeoutMs) {
-        clearInterval(timer)
-        resolve()
-        return
-      }
-      try {
-        const files = await api.get(`/knowledge/bases/${kbId}/files`)
-        if (String(activeKb.value?.id || '') === String(kbId)) {
-          fileList.value = files
-        }
-        const target = files.find((f) => f.id === fileId)
-        if (!target) { clearInterval(timer); resolve(); return }
-        if (target.status !== 'processing' && target.status !== 'pending') {
-          clearInterval(timer); resolve(); return
-        }
-      } catch {
-        clearInterval(timer); resolve()
-      }
-    }, 2000)
-  })
 }
 
 async function applyRouteQuery() {
@@ -2360,14 +2324,21 @@ async function applyRouteQuery() {
   const tab = typeof route.query.tab === 'string' && validTabs.has(route.query.tab) ? route.query.tab : 'files'
   const fileId = typeof route.query.file === 'string' ? route.query.file : ''
   if (!kbId) return
-  if (!kbList.value.length) await loadKbs()
+  if (!kbList.value.some(item => item.id === kbId)) await loadKbs()
+  if (route.query.kb !== kbId) return
   const kb = kbList.value.find((item) => String(item.id) === kbId)
   if (!kb) return
   activeTab.value = tab
   if (activeKb.value?.id !== kb.id) await selectKb(kb, false)
-  if (fileId) {
+  if (fileId && route.query.file === fileId && activeKb.value?.id === kbId) {
+    if (!fileList.value.some(item => item.id === fileId && item.status === 'completed')) await loadFiles()
+    if (route.query.file !== fileId || activeKb.value?.id !== kbId) return
     const file = fileList.value.find((item) => String(item.id) === fileId)
-    if (file) openPreview(file)
+    if (file?.status === 'completed') openPreview(file)
+    else {
+      notify('文件不可用或仍在处理中，请查看文件列表。', 'info')
+      closePreview()
+    }
   }
 }
 
@@ -2381,11 +2352,20 @@ watch(() => [route.query.kb, route.query.tab, route.query.file], () => {
 })
 
 onBeforeUnmount(() => {
-  stopPolling()
+  disposed = true
   stopUploadClock()
-
-  if (noticeTimer) clearTimeout(noticeTimer)
 })
 </script>
 
 <style scoped src="../styles/knowledge-workspace.css"></style>
+
+<style scoped>
+.entity-evidence { display:grid; gap:7px; margin-top:10px; overflow-wrap:anywhere; }
+.entity-evidence small { color:var(--gray-500); font-size:11px; }
+.entity-snippet { background:var(--surface); color:var(--gray-700); border:1px solid var(--border); text-align:left; border-radius:6px; padding:6px; font-size:12px; line-height:1.6; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.entity-snippet:hover { border-color:var(--accent); }
+.entity-evidence .hit-actions { margin-top:0; gap:4px; }
+.hit-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.hit-actions button { display: inline-flex; gap: 5px; align-items: center; padding: 5px 9px; color: var(--accent); background: var(--accent-soft); border: 0; border-radius: 7px; font-size: 12px; }
+.hit-actions button:hover { background: var(--accent); color: var(--surface); }
+</style>
